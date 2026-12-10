@@ -12,17 +12,46 @@ using System.Web.Script.Serialization;
 
 namespace LanBell
 {
+#if HOST
     internal sealed class RoomMember
     {
         public string Id, Name;
     }
 
+#endif
+
     internal sealed class RoomMessage
     {
-        public string Kind, Room, Secret, Id, Name, Token, Body, Error;
-        public long Time;
-        public RoomMember[] Members;
-        public string[] Confirmed;
+        public string Kind { get; set; }
+        public string Room { get; set; }
+        public string Secret { get; set; }
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Token { get; set; }
+        public string Error { get; set; }
+        public int Count { get; set; }
+        public int Total { get; set; }
+        public int Delivered { get; set; }
+#if HOST
+        internal long Time;
+        internal RoomMember[] Members;
+        internal string[] Confirmed;
+#endif
+
+        internal object WireData()
+        {
+            switch (Kind)
+            {
+                case "join4": return new { Kind, Room, Secret, Id, Name };
+                case "count": return new { Kind, Count };
+                case "send": case "note": return new { Kind, Token };
+                case "ack": return new { Kind, Token };
+                case "report": return new { Kind, Token, Total, Delivered, Error };
+                case "reject": return new { Kind, Error };
+                case "ping": case "end": case "leave": return new { Kind };
+                default: throw new InvalidDataException("未知的组消息。");
+            }
+        }
     }
 
     internal sealed class RoomLink : IDisposable
@@ -32,7 +61,9 @@ namespace LanBell
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 32768, RecursionLimit = 8 };
         internal readonly SslStream Stream;
         internal readonly Stopwatch Idle = Stopwatch.StartNew();
+#if HOST
         internal string Id, Name;
+#endif
         internal bool Closed { get; private set; }
 
         internal RoomLink(TcpClient socket, string pin)
@@ -45,7 +76,7 @@ namespace LanBell
 
         internal async Task Send(RoomMessage message)
         {
-            byte[] body = Encoding.UTF8.GetBytes(json.Serialize(message));
+            byte[] body = Encoding.UTF8.GetBytes(json.Serialize(message.WireData()));
             if (body.Length > 32768) throw new InvalidDataException("组消息过长。");
             var frame = new byte[body.Length + 4];
             Buffer.BlockCopy(BitConverter.GetBytes(IPAddress.HostToNetworkOrder(body.Length)), 0, frame, 0, 4);

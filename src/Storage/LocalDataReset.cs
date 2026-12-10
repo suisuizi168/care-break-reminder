@@ -13,12 +13,13 @@ namespace LanBell
         private readonly List<string> slots = new List<string>();
         private readonly List<string> directories = new List<string>();
 
-        internal static LocalDataReset Prepare(Profile profile, bool localTest, string appName)
+        internal static LocalDataReset Prepare(Profile profile)
         {
             var reset = new LocalDataReset();
             try
             {
-                if (localTest)
+#if DEBUG
+                if (Program.LocalTest)
                 {
                     CheckPath(profile.Root);
                     if (string.Equals(Path.GetFileName(profile.Root), "LocalTest", StringComparison.OrdinalIgnoreCase))
@@ -26,13 +27,16 @@ namespace LanBell
                     reset.AddSlot(profile.Folder);
                 }
                 else
+#endif
                 {
                     string root = Path.GetFullPath(profile.Root);
-                    if (!string.Equals(Path.GetFileName(root), appName, StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(Path.GetFileName(root), Program.ProfileName, StringComparison.OrdinalIgnoreCase))
                         throw new IOException("无法确认本机数据目录。");
-                    reset.AddEdition(root, appName, true);
-                    if (!appName.EndsWith(".Dev", StringComparison.OrdinalIgnoreCase))
-                        reset.AddEdition(root + ".Dev", appName + ".Dev", false);
+                    reset.directories.Add(root);
+                    reset.AddSlot(profile.Folder);
+#if DEBUG
+                    reset.AddOtherSlots(root);
+#endif
                 }
                 reset.CheckDirectories();
                 return reset;
@@ -40,18 +44,16 @@ namespace LanBell
             catch { reset.Dispose(); throw; }
         }
 
-        private void AddEdition(string root, string name, bool current)
+#if DEBUG
+        private void AddOtherSlots(string root)
         {
-            foreach (var suffix in new[] { ".main", ".second", ".LocalTest.main", ".LocalTest.second" })
+            foreach (var suffix in new[] { ".second", ".LocalTest.main", ".LocalTest.second" })
             {
-                if (current && suffix == ".main") continue;
                 bool created;
-                var mutex = new Mutex(false, @"Local\" + name + suffix, out created);
+                var mutex = new Mutex(false, @"Local\" + Program.ProfileName + suffix, out created);
                 reservations.Add(mutex);
                 if (!created) throw new IOException("请先退出其他正在运行的小助手窗口，再清除本地数据。");
             }
-            directories.Add(root);
-            AddSlot(Path.Combine(root, "main"));
             AddSlot(Path.Combine(root, "second"));
             string test = Path.Combine(root, "LocalTest");
             directories.Add(test);
@@ -59,6 +61,7 @@ namespace LanBell
             AddSlot(Path.Combine(test, "second"));
         }
 
+#endif
         private void AddSlot(string path) { directories.Add(path); slots.Add(path); }
 
         private static void CheckPath(string path)

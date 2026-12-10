@@ -59,18 +59,18 @@ namespace LanBell
         {
             foreach (var binding in profile.Data.GroupShortcuts)
                 if (RegisterBinding(binding) == 0)
-                    status.Text = "「" + binding.Group + "」的快捷键 " + binding.Keys + " 无法注册。";
+                    ReportStatus("「" + binding.Group + "」的快捷键 " + binding.Keys + " 无法注册。");
         }
 
         private int RegisteredId(string group)
         {
-            return registeredKeys.FirstOrDefault(pair => GroupNames.Equals(pair.Value.Group, group)).Key;
+            return registeredKeys.FirstOrDefault(pair => DeviceGroups.Comparer.Equals(pair.Value.Group, group)).Key;
         }
 
         private void ConfigureShortcut(string group)
         {
-            var binding = profile.Data.GroupShortcuts.FirstOrDefault(b => GroupNames.Equals(b.Group, group));
-            using (var dialog = new ShortcutDialog(group, binding == null ? "无" : binding.Keys,
+            var binding = profile.Data.GroupShortcuts.FirstOrDefault(b => DeviceGroups.Comparer.Equals(b.Group, group));
+            using (var dialog = new ShortcutDialog(binding == null ? "无" : binding.Keys,
                 value => SaveShortcut(group, value)))
             {
                 shortcutDialog = dialog;
@@ -82,16 +82,16 @@ namespace LanBell
         private string SaveShortcut(string group, string value)
         {
             var data = profile.Data;
-            if (!data.Memberships.Contains(group, GroupNames)) return "本机已退出该组。";
+            if (!data.Memberships.Contains(group, DeviceGroups.Comparer)) return "本机已退出该组。";
             var previous = data.GroupShortcuts;
             bool enabled = value != "无";
-            var conflict = previous.FirstOrDefault(b => !GroupNames.Equals(b.Group, group) &&
+            var conflict = previous.FirstOrDefault(b => !DeviceGroups.Comparer.Equals(b.Group, group) &&
                 string.Equals(b.Keys, value, StringComparison.OrdinalIgnoreCase));
             if (enabled && conflict != null) return "组合键已分配给「" + conflict.Group + "」。";
             int oldId = RegisteredId(group);
             if (oldId != 0 && registeredKeys[oldId].Keys == value) return null;
             int candidate = 0;
-            var updated = previous.Where(b => !GroupNames.Equals(b.Group, group)).ToList();
+            var updated = previous.Where(b => !DeviceGroups.Comparer.Equals(b.Group, group)).ToList();
             if (enabled)
             {
                 var binding = new GroupShortcut { Group = group, Keys = value };
@@ -108,7 +108,9 @@ namespace LanBell
                 return "保存失败 · " + ex.Message;
             }
             ReleaseKey(oldId);
+#if HOST
             status.Text = "「" + group + "」" + (enabled ? "已设置快捷键 " + value : "已清除快捷键");
+#endif
             return null;
         }
 
@@ -117,7 +119,7 @@ namespace LanBell
             GroupShortcut binding;
             if (m.Msg == 0x0312 && registeredKeys != null && registeredKeys.TryGetValue(m.WParam.ToInt32(), out binding))
             {
-                if (shortcutDialog == null) SendGroup(binding.Group);
+                if (shortcutDialog == null) SendGroup();
                 else if (shortcutDialog.ContainsFocus) shortcutDialog.DisplayShortcut(binding.Keys);
                 return;
             }

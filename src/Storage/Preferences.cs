@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Security.Cryptography;
 
 namespace LanBell
 {
@@ -13,34 +11,26 @@ namespace LanBell
         public string[] Memberships = new string[0];
         public string[] NotifyLocalGroups = new string[0];
         public string[] NotificationGroups = new string[0];
-        public string Name = NewDeviceName();
-        public bool DoNotDisturb, NotifyLocal, WelcomeAcknowledged;
+        public bool DoNotDisturb, NotifyLocal;
         internal bool Joined { get { return Array.IndexOf(Memberships, DeviceGroups.BuiltIn) >= 0; } }
         public bool ShouldSerializeNotifyLocalGroups() { return false; }
         public long LastAlertUtcTicks;
+#if HOST
         public string LastReminderSenderId;
         public long LastReminderSentUtc;
+#endif
         public WindowCloseAction CloseAction = WindowCloseAction.Ask;
         public ReceiveRule DefaultReceiveRule = new ReceiveRule();
 
-        internal static string NewDeviceName()
-        {
-            var bytes = new byte[8];
-            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
-            var letters = new char[8];
-            for (int i = 0; i < letters.Length; i++) letters[i] = (char)('A' + bytes[i] % 26);
-            return new string(letters);
-        }
         public string Shortcut;
         public bool ShouldSerializeShortcut() { return false; }
         public bool ShouldSerializeNotificationGroups() { return false; }
         public GroupShortcut[] GroupShortcuts = new GroupShortcut[0];
-        public List<Reminder> Jobs = new List<Reminder>();
     }
 
     public sealed class ReceiveRule
     {
-        public bool LaunchProgram, LaunchBrowser, Maximize;
+        public bool LaunchProgram, LaunchBrowser;
         internal bool OpensWindow { get { return LaunchProgram || LaunchBrowser; } }
         public int SilenceMinutes = 0;
         public string ProgramPath, DisplayId, DisplayLabel;

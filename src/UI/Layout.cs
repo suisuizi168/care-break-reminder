@@ -12,42 +12,37 @@ namespace LanBell
         }
         private static void Row(TableLayoutPanel t,int height) { t.RowStyles.Add(new RowStyle(SizeType.Absolute,height)); t.RowCount=t.RowStyles.Count; }
         private static void FillRow(TableLayoutPanel t) { t.RowStyles.Add(new RowStyle(SizeType.Percent,100)); t.RowCount=t.RowStyles.Count; }
-        private Label LabelOf(string s,int size=10,bool bold=false)
+        private Label LabelOf(string s,int size=10)
         {
             return new Label { Text=s,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true,
-                Font=new Font(Font.FontFamily,size,bold ? FontStyle.Bold : FontStyle.Regular),ForeColor=ink };
+                Font=new Font(Font.FontFamily,size),ForeColor=ink };
         }
+#if HOST
         private TableLayoutPanel Page(string title,int columns)
         {
             string key = title.Trim();
-            var page = new TabPage(title) { Name=key, BackColor=Sage.Canvas, Padding=Padding.Empty };
+            var page = new TabPage(title) { Name=key, BackColor=Color.White, Padding=Padding.Empty };
             tabs.TabPages.Add(page);
-            var layout=Grid(1);
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            Row(layout,72); FillRow(layout); page.Controls.Add(layout);
-            var band = new Surface { Fill=Sage.Selected, Botanical=true, Margin=new Padding(0,0,0,10) };
-            string heading=key=="设备/组" ? "设备与组" : key=="规则" ? "接收规则" : "定时与记录";
-            var caption=LabelOf(heading,16,true);
-            caption.AutoSize=true; caption.Dock=DockStyle.None; caption.Location=new Point(18,14);caption.BackColor=Sage.Selected;
-            band.Controls.Add(caption);layout.Controls.Add(band,0,0);
-            var grid=Grid(columns);layout.Controls.Add(grid,0,1);return grid;
+            var grid=Grid(columns);
+            page.Controls.Add(grid);
+            return grid;
         }
 
-        private Surface Card(Control content, Padding padding, Padding margin)
-        {
-            var card=new Surface { Padding=padding, Margin=margin };
-            content.BackColor=Color.White;
-            content.Dock=DockStyle.Fill;
-            card.Controls.Add(content);
-            return card;
-        }
-
+#endif
         private Button ActionButton(string text,Action click,bool primary=false,Button button=null)
         {
-            button=button ?? new SageButton(); button.Text=text; button.AutoSize=true; button.Height=34;
-            button.Padding=new Padding(10,2,10,2); Sage.StyleButton(button,primary);
+            button=button ?? (primary ? (Button)new SageButton() : new TextAction());
+            button.Text=text; button.AutoSize=true;
+            button.AutoSizeMode=AutoSizeMode.GrowAndShrink;
+            button.Anchor=AnchorStyles.Left;
+            if (primary)
+            {
+                button.Padding=new Padding(10,2,10,2);
+                Sage.StyleButton(button,true);
+            }
             button.Click+=delegate { click(); }; return button;
         }
+#if HOST
         private static FlowLayoutPanel Bar(params Control[] children)
         {
             var bar=new FlowLayoutPanel { Dock=DockStyle.Fill,Margin=Padding.Empty,WrapContents=false,AutoScroll=true };
@@ -75,5 +70,6 @@ namespace LanBell
             };
         }
 
+#endif
     }
 }

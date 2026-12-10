@@ -19,18 +19,12 @@ namespace LanBell
             {
                 using (var file = File.OpenRead(path))
                     Data = (Preferences)new XmlSerializer(typeof(Preferences)).Deserialize(file);
-                if (string.IsNullOrWhiteSpace(Data.Name)) Data.Name = Preferences.NewDeviceName();
                 Data.Memberships = DeviceGroups.Normalize((Data.Memberships ?? new string[0]).Concat(new[] { Data.Membership }));
                 Data.Membership = null;
                 Data.NotifyLocal |= (Data.NotifyLocalGroups ?? new string[0]).Contains(DeviceGroups.BuiltIn);
                 Data.NotifyLocalGroups = new string[0];
                 if (Data.DefaultReceiveRule == null) Data.DefaultReceiveRule = new ReceiveRule();
-                foreach (var job in Data.Jobs.Where(j => j.State == "待发送" &&
-                    (j.Groups == null || !j.Groups.Contains(DeviceGroups.BuiltIn))))
-                    job.State = "已停用 · 旧计划";
                 Data.DefaultReceiveRule.SilenceMinutes = System.Math.Max(0, System.Math.Min(30, Data.DefaultReceiveRule.SilenceMinutes));
-                foreach (var job in Data.Jobs.Where(j => j.State == "待发送" && !CareMessages.Contains(j.Message)))
-                    job.Message = CareMessages.Pick();
                 var legacy = Data.Memberships.Intersect(Data.NotificationGroups ?? new string[0], DeviceGroups.Comparer).ToArray();
                 var bindings = (Data.GroupShortcuts ?? new GroupShortcut[0]).Where(b => b != null &&
                     DeviceGroups.Comparer.Equals(b.Group, DeviceGroups.BuiltIn) && !string.IsNullOrWhiteSpace(b.Keys))
@@ -39,8 +33,6 @@ namespace LanBell
                     bindings.Add(new GroupShortcut { Group = legacy[0], Keys = Data.Shortcut });
                 Data.GroupShortcuts = bindings.ToArray();
                 Data.NotificationGroups = new string[0];
-                foreach (var job in Data.Jobs.Where(j => j.State == "待发送" && string.IsNullOrEmpty(j.RoomId)))
-                    job.State = "已停用 · 旧计划未绑定组";
                 Data.Shortcut = null;
                 Data.Memberships = new string[0];
             }

@@ -8,7 +8,7 @@ namespace LanBell
     internal static class Sage
     {
         internal static readonly Color Canvas = Color.FromArgb(242, 247, 239), Ink = Color.FromArgb(41, 63, 49),
-            Accent = Color.FromArgb(82, 122, 88), Selected = Color.FromArgb(221, 237, 216),
+            Accent = Color.FromArgb(50, 111, 65), Selected = Color.FromArgb(221, 237, 216),
             Muted = Color.FromArgb(83, 105, 88), Line = Color.FromArgb(215, 227, 212), White = Color.White;
         internal static GraphicsPath Outline(RectangleF r, float radius)
         {
@@ -17,50 +17,6 @@ namespace LanBell
             p.AddArc(r.Left, r.Top, d, d, 180, 90); p.AddArc(r.Right-d, r.Top, d, d, 270, 90);
             p.AddArc(r.Right-d, r.Bottom-d, d, d, 0, 90); p.AddArc(r.Left, r.Bottom-d, d, d, 90, 90);
             p.CloseFigure(); return p;
-        }
-        internal static void Leaf(Graphics g, Color color, float x, float y, float length, float width, float angle)
-        {
-            var state = g.Save(); g.TranslateTransform(x,y); g.RotateTransform(angle);
-            using (var path = new GraphicsPath())
-            using (var fill = new SolidBrush(color))
-            {
-                path.AddBezier(0,0, length*.2f,-width, length*.72f,-width*.70f,length,0);
-                path.AddBezier(length,0,length*.65f,width*.8f,length*.25f,width*.8f,0,0);
-                g.FillPath(fill,path);
-            }
-            g.Restore(state);
-        }
-        internal static void Mark(Graphics g)
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using(var tile = Outline(new RectangleF(2,2,60,60),17))
-            using(var fill = new SolidBrush(Accent)) g.FillPath(fill,tile);
-            Leaf(g, Color.FromArgb(227,244,217), 30,38,29,12,-50);
-            Leaf(g, Color.FromArgb(178,211,160), 32,40,23,10,-146);
-            using(var pen = new Pen(White,2.8f) { StartCap=LineCap.Round, EndCap=LineCap.Round })
-                g.DrawBezier(pen,26,49,28,43,32,36,39,30);
-        }
-        internal static Bitmap MarkBitmap(int size)
-        {
-            var b=new Bitmap(size,size);
-            using(var g=Graphics.FromImage(b)){g.ScaleTransform(size/64f,size/64f); Mark(g);}
-            return b;
-        }
-
-        internal static Image NavIcon(int index)
-        {
-            var b=new Bitmap(23,23);
-            using(var g=Graphics.FromImage(b))
-            using(var p=new Pen(Accent,1.7f) { StartCap=LineCap.Round, EndCap=LineCap.Round })
-            {
-                g.SmoothingMode=SmoothingMode.AntiAlias;
-                if(index==0){g.DrawEllipse(p,8,3,7,7);g.DrawArc(p,4,12,15,13,183,174);g.DrawArc(p,2,7,5,6,96,166);}
-                else if(index==1){g.DrawLine(p,3,7,20,7); g.DrawLine(p,3,16,20,16);
-                    using(var f=new SolidBrush(Canvas)){g.FillEllipse(f,7,4,6,6);g.FillEllipse(f,13,13,6,6);}
-                    g.DrawEllipse(p,7,4,6,6);g.DrawEllipse(p,13,13,6,6);}
-                else{g.DrawEllipse(p,3,3,16,16);g.DrawLines(p,new[]{new Point(11,6),new Point(11,11),new Point(15,13)});}
-            }
-            return b;
         }
         internal static void StyleButton(Button b,bool primary=false)
         {
@@ -94,54 +50,46 @@ namespace LanBell
             }
             var r=ClientRectangle;
             TextFormatFlags flags=TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix;
-            if(Image!=null){g.DrawImage(Image,10,(Height-Image.Height)/2,Image.Width,Image.Height);r.X=40;r.Width-=42;flags &= ~TextFormatFlags.HorizontalCenter;}
             TextRenderer.DrawText(g,Text,Font,r,Enabled?(down?Sage.Ink:ForeColor):Color.FromArgb(102,107,103),flags);
             if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-5,-4));
         }
     }
 
-    internal sealed class MethodChoice : RadioButton
+    internal sealed class TextAction : Button
     {
-        internal MethodChoice()
+        private bool hover;
+
+        internal TextAction()
         {
-            Appearance=Appearance.Button; FlatStyle=FlatStyle.Flat; AutoSize=true;
-            Padding=new Padding(9,2,9,2); FlatAppearance.BorderColor=Sage.Line;
-            UseVisualStyleBackColor=false; Cursor=Cursors.Hand;
-            ApplyColors();
+            FlatStyle=FlatStyle.Flat;
+            FlatAppearance.BorderSize=0;
+            Cursor=Cursors.Hand;
+            ForeColor=Sage.Accent;
+            BackColor=Color.White;
+            Padding=new Padding(5,2,5,2);
+            UseMnemonic=false;
         }
-        private void ApplyColors()
-        {
-            BackColor=Checked?Sage.Selected:Color.White;
-            ForeColor=Checked?Sage.Ink:Sage.Muted;
-            FlatAppearance.CheckedBackColor=Sage.Selected;FlatAppearance.MouseOverBackColor=Checked?Sage.Selected:Sage.Canvas;
-            FlatAppearance.BorderColor=Checked?Sage.Accent:Sage.Line;
-        }
-        protected override void OnCheckedChanged(EventArgs e){ApplyColors();base.OnCheckedChanged(e);}
-    }
-    internal sealed class HelpIcon : Control
-    {
-        internal HelpIcon(){SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
-            Size=new Size(23,23);Cursor=Cursors.Help;AccessibleRole=AccessibleRole.Graphic;AccessibleName="静默时长说明";}
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover=true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover=false; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-            float side=Math.Min(Width,Height);
-            var state=g.Save();
-            g.TranslateTransform((Width-side)/2,(Height-side)/2);
-            g.ScaleTransform(side/24f,side/24f);
-            using(var circle=new SolidBrush(Sage.Muted))
-            using(var pen=new Pen(Color.White,1.65f) { StartCap=LineCap.Round, EndCap=LineCap.Round })
-            using(var hook=new GraphicsPath())
+            e.Graphics.Clear(Parent==null ? BackColor : Parent.BackColor);
+            var flags=TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            var color=Enabled ? ForeColor : SystemColors.GrayText;
+            if (hover && Enabled)
             {
-                g.FillEllipse(circle,3,3,18,18);
-                hook.AddBezier(9.35f,9.55f,9.65f,6.8f,14.8f,6.6f,14.7f,9.55f);
-                hook.AddBezier(14.7f,9.55f,14.7f,11.55f,12,11.6f,12,13.35f);
-                g.DrawPath(pen,hook);
-                g.FillEllipse(Brushes.White,11,15,2,2);
+                using (var font=new Font(Font,Font.Style | FontStyle.Underline))
+                    TextRenderer.DrawText(e.Graphics,Text,font,ClientRectangle,color,flags);
             }
-            g.Restore(state);
+            else TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,color,flags);
+            if (Focused && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-2,-2));
         }
     }
+
+#if HOST
     internal sealed class PageHost : TabControl
     {
         protected override void WndProc(ref Message m)
@@ -151,31 +99,5 @@ namespace LanBell
         }
     }
 
-    internal sealed class Surface : Panel
-    {
-        internal Color Fill = Color.White;
-        internal bool Botanical;
-        internal Surface(){DoubleBuffered=true;ResizeRedraw=true;Dock=DockStyle.Fill;BackColor=Sage.Canvas;}
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g=e.Graphics;if(Width<4||Height<4)return;
-            g.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var p=Sage.Outline(new RectangleF(.6f,.6f,Width-1.2f,Height-1.2f),12))
-            using(var b=new SolidBrush(Fill))
-            using(var pen=new Pen(Sage.Line)){
-                g.FillPath(b,p);g.DrawPath(pen,p);
-                if(Botanical){
-                    var state=g.Save();g.SetClip(p);
-                    float s=Height/75f;g.TranslateTransform(Width-170*s,0);g.ScaleTransform(s,s);
-                    using(var pale=new SolidBrush(Color.FromArgb(229,236,198)))g.FillEllipse(pale,118,8,43,43);
-                    using(var stem=new Pen(Color.FromArgb(154,185,142),1.8f))g.DrawBezier(stem,16,88,73,57,94,28,162,18);
-                    var leaf=Color.FromArgb(171,198,156);var light=Color.FromArgb(193,213,174);
-                    Sage.Leaf(g,leaf,68,56,43,10,-83); Sage.Leaf(g,light,76,51,41,11,5);
-                    Sage.Leaf(g,leaf,101,36,34,9,-73);Sage.Leaf(g,light,115,30,36,8,14);
-                    Sage.Leaf(g,leaf,135,23,28,7,-44);g.Restore(state);
-                }
-            }
-            base.OnPaint(e);
-        }
-    }
+#endif
 }

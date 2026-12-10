@@ -9,37 +9,61 @@ namespace LanBell
         private readonly TextBox input = new TextBox();
         private readonly Label feedback = new Label();
 
-        internal ShortcutDialog(string group, string current, Func<string, string> save)
+        internal ShortcutDialog(string current, Func<string, string> save)
         {
-            Text = "快捷键 · " + group;
+            Text = "设置快捷键";
             Font = new Font("Microsoft YaHei UI", 9.5f);
-            BackColor=Sage.Canvas; ForeColor=Sage.Ink;
+            BackColor = Color.White;
+            ForeColor = Sage.Ink;
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = MaximizeBox = ShowInTaskbar = false;
-            ClientSize = new Size(388, 172);
-            Controls.Add(new Label { Text = "按下用于发送通知的组合键", AutoSize = true, Location = new Point(16, 14) });
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            var layout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 3, RowCount = 4, Padding = new Padding(10, 8, 10, 6), Margin = Padding.Empty };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var hint = new Label { Text = "按下组合键，如 Ctrl + Shift + A", AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+            layout.Controls.Add(hint, 0, 0);
+            layout.SetColumnSpan(hint, 3);
             input.ReadOnly = true;
             input.AccessibleName = "发送快捷键";
-            input.SetBounds(16, 42, 356, 28);
-            feedback.SetBounds(16, 77, 356, 40);
+            input.BackColor = Color.White;
+            input.MinimumSize = new Size(234, 0);
+            input.Dock = DockStyle.Fill;
+            input.Margin = Padding.Empty;
+            layout.Controls.Add(input, 0, 1);
+            layout.SetColumnSpan(input, 3);
+            feedback.AutoSize = true;
+            feedback.MaximumSize = new Size(234, 0);
+            feedback.Margin = new Padding(0, 4, 0, 0);
+            layout.Controls.Add(feedback, 0, 2);
+            layout.SetColumnSpan(feedback, 3);
             DisplayShortcut(current);
             input.KeyDown += CaptureShortcut;
-            var clear = new SageButton { Text = "清除" };
-            clear.SetBounds(16, 124, 74, 32);
+            var clear = new TextAction { Text = "清除" };
             clear.Click += delegate { DisplayShortcut("无"); input.Focus(); };
-            var ok = new SageButton { Text = "保存" };
-            ok.SetBounds(212, 124, 74, 32);
+            var ok = new TextAction { Text = "保存" };
             ok.Click += delegate {
                 string error = save(input.Text);
                 if (error == null) DialogResult = DialogResult.OK;
-                else { feedback.Text = error; input.Focus(); }
+                else { feedback.Text = error; feedback.Visible = true; input.Focus(); }
             };
-            var cancel = new SageButton { Text = "取消", DialogResult = DialogResult.Cancel };
-            cancel.SetBounds(298, 124, 74, 32);
-            Controls.AddRange(new Control[] { input, feedback, clear, ok, cancel });
-            Sage.StyleButton(ok,true);
+            var cancel = new TextAction { Text = "取消", DialogResult = DialogResult.Cancel };
+            var buttons = new[] { clear, ok, cancel };
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                var button = buttons[i];
+                button.AutoSize = true;
+                button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                button.Margin = new Padding(0, 4, 0, 0);
+                button.Anchor = AnchorStyles.Left;
+                layout.Controls.Add(button, i, 3);
+            }
+            Controls.Add(layout);
             AcceptButton = ok;
             CancelButton = cancel;
             Shown += delegate { input.Focus(); };
@@ -48,7 +72,7 @@ namespace LanBell
         internal void DisplayShortcut(string value)
         {
             input.Text = value;
-            feedback.Text = "可使用 Ctrl、Alt 或 Shift 搭配其他按键。";
+            feedback.Visible = false;
         }
 
         private void CaptureShortcut(object sender, KeyEventArgs e)

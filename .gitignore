@@ -1,4 +1,6 @@
-/dist/
+/dist/*
+!/dist/提示喝水小助手(轻量版)-主机端.exe
+!/dist/提示喝水小助手(轻量版)-客机端.exe
 [Bb]in/
 [Oo]bj/
 .vs/

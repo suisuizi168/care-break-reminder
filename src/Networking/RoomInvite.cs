@@ -20,16 +20,18 @@ namespace LanBell
             Endpoint = endpoint; Room = room; Pin = pin; Secret = secret;
         }
 
+#if HOST
         public override string ToString()
         {
-            return string.Join("/", "CARE2", Endpoint.ToString(), Room, Pin, Secret);
+            return string.Join("/", "CARE4", Endpoint.ToString(), Room, Pin, Secret);
         }
 
-        internal static RoomInvite Parse(string text, bool localTest)
+#else
+        internal static RoomInvite Parse(string text)
         {
             var parts = (text ?? "").Trim().Split('/');
             Guid room;
-            if (parts.Length != 5 || parts[0] != "CARE2" || !Guid.TryParseExact(parts[2], "N", out room)
+            if (parts.Length != 5 || parts[0] != "CARE4" || !Guid.TryParseExact(parts[2], "N", out room)
                 || !Hex(parts[3], 64) || !Hex(parts[4], 64))
                 throw new FormatException("邀请格式不正确，请完整复制主机提供的邀请。");
             var target = parts[1].Split(':');
@@ -37,7 +39,11 @@ namespace LanBell
             if (target.Length != 2 || !IPAddress.TryParse(target[0], out ip) || ip.AddressFamily != AddressFamily.InterNetwork
                 || ip.ToString() != target[0] || ip.GetAddressBytes()[0] == 0 || ip.GetAddressBytes()[0] >= 224
                 || !int.TryParse(target[1], out port) || port < 1 || port > 65535
-                || (localTest ? !IPAddress.IsLoopback(ip) : port != Port))
+#if DEBUG
+                || (Program.LocalTest ? !IPAddress.IsLoopback(ip) : port != Port))
+#else
+                || port != Port)
+#endif
                 throw new FormatException("邀请地址与当前运行模式不匹配。");
             return new RoomInvite(new IPEndPoint(ip, port), parts[2], parts[3], parts[4]);
         }
@@ -47,6 +53,8 @@ namespace LanBell
             return value != null && value.Length == length && value.All(Uri.IsHexDigit);
         }
 
+#endif
+#if HOST
         internal static IPAddress HostAddress()
         {
             var address = NetworkInterface.GetAllNetworkInterfaces()
@@ -61,11 +69,13 @@ namespace LanBell
             return address;
         }
 
+#endif
         internal static string Fingerprint(X509Certificate cert)
         {
             using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(cert.GetRawCertData())).Replace("-", "");
         }
 
+#if HOST
         internal static string NewSecret()
         {
             var bytes = new byte[32];
@@ -82,5 +92,6 @@ namespace LanBell
                     return new X509Certificate2(cert.Export(X509ContentType.Pfx));
             }
         }
+#endif
     }
 }

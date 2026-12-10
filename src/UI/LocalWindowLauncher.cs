@@ -48,7 +48,11 @@ namespace LanBell
             return uri.AbsoluteUri;
         }
 
+#if HOST
         internal async Task<string> Open(ReceiveRule rule)
+#else
+        internal async Task Open(ReceiveRule rule)
+#endif
         {
             string url = rule.LaunchBrowser ? WebAddress(rule.BrowserUrl) : "";
             string path = LocalExecutable(rule.LaunchBrowser ? DesktopWindows.DefaultBrowser() : rule.ProgramPath);
@@ -66,9 +70,11 @@ namespace LanBell
                     string.Equals(d.Id, rule.DisplayId, StringComparison.OrdinalIgnoreCase));
                 var screen = display == null ? Screen.PrimaryScreen : display.Screen;
                 if (screen == null) throw new IOException("当前没有可用的显示器。");
-                await Place(window, screen, rule.LaunchBrowser || rule.Maximize, !reuse);
+                await Place(window, screen, !reuse);
+#if HOST
                 string fallback = display == null && !string.IsNullOrEmpty(rule.DisplayId) ? "（指定屏幕未连接，使用主屏）" : "";
                 return (reuse ? "已恢复 " : "已打开 ") + Path.GetFileName(path) + fallback;
+#endif
             }
             finally { slot.Gate.Release(); }
         }
@@ -131,7 +137,7 @@ namespace LanBell
         [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
 
-        private async Task Place(IntPtr window, Screen target, bool maximize, bool freshlyLaunched)
+        private async Task Place(IntPtr window, Screen target, bool freshlyLaunched)
         {
             var deadline = Stopwatch.StartNew();
             var stable = new Stopwatch();
@@ -142,7 +148,7 @@ namespace LanBell
                 if (disposed) throw new ObjectDisposedException(Program.DisplayName);
                 if (!DesktopWindows.IsWindowVisible(window)) throw new IOException("目标窗口已关闭或隐藏。");
                 bool onScreen = Screen.FromHandle(window).DeviceName == target.DeviceName;
-                if (positioned && onScreen && !IsIconic(window) && IsZoomed(window) == maximize)
+                if (positioned && onScreen && !IsIconic(window) && IsZoomed(window))
                 {
                     if (!stable.IsRunning) stable.Start();
                     if (stable.ElapsedMilliseconds >= (freshlyLaunched ? 1000 : 150))
@@ -156,7 +162,7 @@ namespace LanBell
                     stable.Reset();
                     if (deadline.ElapsedMilliseconds >= nextAttempt)
                     {
-                        if (IsIconic(window) || (IsZoomed(window) && (!maximize || !onScreen)))
+                        if (IsIconic(window) || (IsZoomed(window) && !onScreen))
                         {
                             ShowWindowAsync(window, 9);
                             nextAttempt = deadline.ElapsedMilliseconds + 120;
@@ -164,7 +170,7 @@ namespace LanBell
                         else
                         {
                             if (!onScreen || !IsZoomed(window)) MoveToScreen(window, target.WorkingArea);
-                            ShowWindowAsync(window, maximize ? 3 : 5);
+                            ShowWindowAsync(window, 3);
                             positioned = true;
                             nextAttempt = deadline.ElapsedMilliseconds + 350;
                         }
@@ -172,7 +178,7 @@ namespace LanBell
                 }
                 await Task.Delay(75);
             }
-            throw new IOException(maximize ? "已打开程序，但未确认窗口在所选屏幕最大化。" : "已打开程序，但未确认普通窗口位置。");
+            throw new IOException("已打开程序，但未确认窗口在所选屏幕最大化。");
         }
 
         private static void MoveToScreen(IntPtr window, Rectangle area)

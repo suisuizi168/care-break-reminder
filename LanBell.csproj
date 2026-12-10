@@ -1,11 +1,14 @@
 <Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
-    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
     <Platform Condition="'$(Platform)' == ''">AnyCPU</Platform>
     <ProjectGuid>{D67FC3ED-2460-46E3-AB0E-D6F757ED80E0}</ProjectGuid>
     <OutputType>WinExe</OutputType>
     <RootNamespace>LanBell</RootNamespace>
-    <AssemblyName>友爱互助保养提醒小助手（关怀版）</AssemblyName>
+    <Edition Condition="'$(Edition)' == ''">Guest</Edition>
+    <AssemblyName Condition="'$(Edition)' != 'Host'">提示喝水小助手(轻量版)-客机端</AssemblyName>
+    <AssemblyName Condition="'$(Edition)' == 'Host'">提示喝水小助手(轻量版)-主机端</AssemblyName>
+    <IntermediateOutputPath>obj\$(Configuration)\$(Edition)\</IntermediateOutputPath>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <ApplicationIcon>src\Assets\LanBell.ico</ApplicationIcon>
     <OutputPath>bin\$(Configuration)\</OutputPath>
@@ -22,6 +25,16 @@
     <DebugType>none</DebugType>
     <DefineConstants>TRACE</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Edition)' == 'Host'">
+    <DefineConstants>$(DefineConstants);HOST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Edition)' != 'Host'">
+    <Reference Include="System.Runtime" />
+    <Reference Include="System.Runtime.InteropServices.WindowsRuntime" />
+    <Reference Include="Windows.UI"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.UI.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Data"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.Data.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Foundation"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.Foundation.winmd</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />

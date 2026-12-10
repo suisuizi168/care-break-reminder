@@ -5,12 +5,16 @@ pushd "%~dp0" || exit /b 1
 call Build.cmd Release
 if errorlevel 1 goto failed
 if not exist "dist" mkdir "dist" || goto failed
-copy /b /y "bin\Release\友爱互助保养提醒小助手（关怀版）.exe" "dist\友爱互助保养提醒小助手（关怀版）.publish.tmp" >nul || goto failed
-move /y "dist\友爱互助保养提醒小助手（关怀版）.publish.tmp" "dist\友爱互助保养提醒小助手（关怀版）.exe" >nul || goto failed
-echo Published %CD%\dist\友爱互助保养提醒小助手（关怀版）.exe
+for %%R in (主机端 客机端) do (
+    copy /b /y "bin\Release\提示喝水小助手(轻量版)-%%R.exe" "dist\提示喝水小助手(轻量版)-%%R.tmp" >nul || goto failed
+)
+for %%R in (主机端 客机端) do (
+    move /y "dist\提示喝水小助手(轻量版)-%%R.tmp" "dist\提示喝水小助手(轻量版)-%%R.exe" >nul || goto failed
+    echo Published "%CD%\dist\提示喝水小助手(轻量版)-%%R.exe"
+)
 popd
 exit /b 0
 :failed
-echo Publish failed. If 友爱互助保养提醒小助手（关怀版）.exe is running, exit it from the tray before retrying.
+echo Publish failed. Exit any running copy in dist and retry.
 popd
 exit /b 1
