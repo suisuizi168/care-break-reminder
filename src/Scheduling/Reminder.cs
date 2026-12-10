@@ -11,6 +11,7 @@ namespace LanBell
     public sealed class Reminder
     {
         public string Id = Guid.NewGuid().ToString("N");
+        public string RoomId;
         public string Message, Mode, State = "待发送";
         public long DueUtc;
         public bool All;

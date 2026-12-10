@@ -86,7 +86,7 @@ namespace LanBell
                 profile.Data.Name = value;
                 try { profile.Save(); }
                 catch (Exception ex) { profile.Data.Name = old; status.Text = "设备名保存失败 · " + ex.Message; }
-                if (net != null && net.Lan && profile.Data.Name != old) net.AnnounceToContacts();
+                if (net != null && net.Online && profile.Data.Name != old) net.Rename();
                 PaintPeers();
             }
             deviceName.Text = profile.Data.Name;

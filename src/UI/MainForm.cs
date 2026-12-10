@@ -16,7 +16,7 @@ namespace LanBell
         private readonly Timer timer=new Timer();
 
         private Network net;
-        private bool quitting;
+        private bool quitting, finishingClose;
         internal LocalDataReset PendingReset { get; private set; }
         private int activeDeliveries;
         private bool busy { get { return activeDeliveries > 0; } }
@@ -61,7 +61,6 @@ namespace LanBell
             Shown+=delegate
             {
                 if (!ConfirmWelcome()) { quitting = true; Close(); return; }
-                InitializeConnection();
                 ReminderScheduler.Recover(profile.Data.Jobs);
                 profile.Save(); PaintJobs(); timer.Interval=1000; timer.Tick+=OnTick; timer.Start();
             };
@@ -95,13 +94,14 @@ namespace LanBell
             return Card(rail,new Padding(6,12,6,8),new Padding(0,0,10,0));
         }
 
-        private void HandleWindowClose(object sender, FormClosingEventArgs e)
+        private async void HandleWindowClose(object sender, FormClosingEventArgs e)
         {
-            if (quitting || e.CloseReason != CloseReason.UserClosing) return;
-            var action = profile.Data.CloseAction;
+            if (finishingClose) { e.Cancel = true; return; }
+            if (e.CloseReason != CloseReason.UserClosing) return;
+            var action = quitting ? WindowCloseAction.Exit : profile.Data.CloseAction;
             if (action == WindowCloseAction.Ask)
             {
-                using (var dialog = new CloseActionDialog())
+                using (var dialog = new CloseActionDialog(net != null && net.State == RoomState.Hosting))
                 {
                     var choice = dialog.ShowDialog(this);
                     if (choice == DialogResult.Yes) action = WindowCloseAction.MinimizeToTray;
@@ -113,13 +113,13 @@ namespace LanBell
             quitting = action == WindowCloseAction.Exit;
             e.Cancel = !quitting;
             if (action == WindowCloseAction.MinimizeToTray) Hide();
-        }
-
-        private void Ui(Network owner,Action action)
-        {
-            if(IsDisposed || !IsHandleCreated) return;
-            try { BeginInvoke((Action)delegate { if(!IsDisposed && net==owner) action(); }); }
-            catch(InvalidOperationException) { }
+            else if (net != null)
+            {
+                e.Cancel = true; finishingClose = true; Enabled = false;
+                await LeaveRoom();
+                finishingClose = false;
+                if (!IsDisposed) BeginInvoke((Action)Close);
+            }
         }
 
         private void Reveal() { Show(); WindowState=FormWindowState.Normal; Activate(); }
@@ -129,8 +129,7 @@ namespace LanBell
             if(disposing)
             {
                 Application.RemoveMessageFilter(this);
-                if (!localTest) System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkAddressChanged;
-                windowLauncher.Dispose(); timer.Dispose(); groupMenu.Dispose(); deviceDialog.Dispose(); jobMenu.Dispose(); urlTimer.Dispose(); optionTip.Dispose(); ReleaseShortcuts();
+                windowLauncher.Dispose(); timer.Dispose(); jobMenu.Dispose(); urlTimer.Dispose(); optionTip.Dispose(); ReleaseShortcuts();
                 if(net!=null) { var n=net; net=null; n.Dispose(); }
                 tray.Visible=false; if(tray.ContextMenuStrip!=null) tray.ContextMenuStrip.Dispose(); tray.Dispose();
             }

@@ -1,119 +1,136 @@
 ﻿using System;
-using System.Linq;
+using System.Drawing;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace LanBell
 {
     internal sealed partial class MainForm
     {
-        private readonly ComboBox adapters = new ComboBox();
-        private bool loadingAdapters;
-        private volatile bool addressChanged;
+        private bool leavingRoom;
+        private string displayedRoom;
 
-        private void NetworkAddressChanged(object sender, EventArgs e) { addressChanged = true; }
-
-        private void AddAdapterPicker(TableLayoutPanel page)
+        private Network NewRoom()
         {
-            var row = Grid(2);
-            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            row.Controls.Add(new Label { Text = "本机网卡 / IP", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-            adapters.Anchor=AnchorStyles.Left|AnchorStyles.Right;
-            adapters.DropDownStyle = ComboBoxStyle.DropDownList;
-            adapters.AccessibleName = "本机网卡 / IP";
-            adapters.SelectedIndexChanged += delegate {
-                if (loadingAdapters) return;
-                var selected = adapters.SelectedItem as Adapter;
-                if (selected == null) return;
-                profile.Data.AdapterAddress = selected.Address.ToString();
-                profile.Data.AdapterId = selected.InterfaceId;
-                ApplyConnection();
-                try { profile.Save(); } catch (Exception ex) { status.Text = "网卡选择保存失败 · " + ex.Message; }
+            var room = new Network(profile, localTest);
+            net = room;
+            room.Changed = delegate { if (net == room && !IsDisposed) SyncRoom(); };
+            room.Ended = text => { if (net == room) { net=null; SyncRoom(); status.Text=text; } };
+            room.Received = (id, name, body, time) => {
+                if (net == room && room.Online)
+                    ReceiveReminder(id, name, body, DeviceGroups.BuiltIn, time);
             };
-            row.Controls.Add(adapters, 1, 0);
-            var card=Card(row,new Padding(12,4,12,4),new Padding(0,0,0,7));
-            page.Controls.Add(card,0,0);page.SetColumnSpan(card,2);
+            SyncRoom();
+            return room;
         }
 
-        private void InitializeConnection()
+        private void SyncRoom()
         {
-            if (!localTest)
+            bool was = profile.Data.Joined;
+            bool online = net != null && net.Online;
+            profile.Data.Memberships = online ? new[] { DeviceGroups.BuiltIn } : new string[0];
+            if (online && displayedRoom != net.RoomId)
             {
-                System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += NetworkAddressChanged;
-                LoadAdapters();
+                displayedRoom = net.RoomId;
+                profile.Data.LastReminderSenderId = net.LastSender;
+                profile.Data.LastReminderSentUtc = net.LastTime;
             }
-            ApplyConnection();
-        }
-
-        private bool LoadAdapters()
-        {
-            var previous = adapters.SelectedItem as Adapter;
-            loadingAdapters = true;
-            try
-            {
-                var available = Adapter.Available().ToArray();
-                adapters.Items.Clear();
-                adapters.Items.AddRange(available);
-                var selected = string.IsNullOrEmpty(profile.Data.AdapterAddress) ? available.FirstOrDefault()
-                    : available.FirstOrDefault(a => a.Address.ToString() == profile.Data.AdapterAddress &&
-                        (profile.Data.AdapterId == null || a.InterfaceId == profile.Data.AdapterId));
-                if (selected == null && !string.IsNullOrEmpty(profile.Data.AdapterId))
-                    selected = available.FirstOrDefault(a => a.InterfaceId == profile.Data.AdapterId);
-                adapters.SelectedItem = selected;
-                if (selected != null) { profile.Data.AdapterAddress = selected.Address.ToString(); profile.Data.AdapterId = selected.InterfaceId; }
-            }
-            catch (Exception ex) { adapters.Items.Clear(); status.Text = "网卡读取失败 · " + ex.Message; }
-            finally { loadingAdapters = false; }
-            var current = adapters.SelectedItem as Adapter;
-            return previous == null || current == null || !previous.Address.Equals(current.Address) ||
-                previous.InterfaceIndex != current.InterfaceIndex || !previous.Mask.Equals(current.Mask);
-        }
-
-        private void EnsureConnectionForRefresh()
-        {
-            if (busy) return;
-            if (LoadAdapters() || net == null) ApplyConnection();
-            if (net == null) status.Text = directoryFeedback.Text;
-        }
-
-        private void ApplyConnection()
-        {
-            var old = net;
-            net = null;
-            if (old != null) old.Dispose();
-            refreshingNetwork = null;
-            directoryRefresh.Enabled = true;
+            else if (online && net.LastTime > profile.Data.LastReminderSentUtc)
+                MarkLastReminder(net.LastSender, net.LastTime);
+            if (!was && online) RegisterInitial();
+            if (was && !online) ReleaseShortcuts();
             PaintPeers();
-            var adapter = adapters.SelectedItem as Adapter;
-            if (!localTest && adapter == null)
-            {
-                directoryFeedback.Text = "请选择可用的 IPv4 网卡。网络变化后可点击刷新。";
-                return;
-            }
+        }
 
-            var n = new Network(profile, localTest ? null : adapter);
-            net = n;
-            n.Changed = delegate { Ui(n, delegate {
-                PaintPeers();
-                try { n.SaveDirectory(); }
-                catch (Exception ex) { status.Text = "设备登记保存失败 · " + ex.Message; }
-            }); };
-            n.Error = delegate(string error) { Ui(n, delegate { status.Text = error; }); };
-            n.Received = delegate(Packet note, string body) {
-                Ui(n, delegate { ReceiveReminder(note.Id, note.Name, body, note.AudienceGroup, note.Time); });
-            };
+        private async void CreateRoom()
+        {
+            if (net != null || leavingRoom) return;
+            var room = NewRoom();
             try
             {
-                n.Start();
-                directoryFeedback.Text = localTest ? "本机测试 · 点击刷新查看另一测试窗口。"
-                    : "点击刷新，可查找当前局域网内运行小助手的设备。";
-                PaintPeers();
+                await room.Host();
+                if (net == room) status.Text = "组已创建，可以邀请同事加入。";
             }
             catch (Exception ex)
             {
-                net = null;
-                n.Dispose();
-                directoryFeedback.Text = "连接启动失败 · " + ex.Message;
+                if (net == room) { net=null; room.Dispose(); SyncRoom(); status.Text=ConnectionError(ex, true); }
+            }
+        }
+
+        private static string ConnectionError(Exception ex, bool host)
+        {
+            if (ex is FormatException || ex is System.IO.InvalidDataException) return ex.Message;
+            if (ex is AuthenticationException) return "无法验证主机，请重新获取邀请。";
+            var socket = ex.GetBaseException() as SocketException;
+            if (host && socket != null && socket.SocketErrorCode == SocketError.AddressAlreadyInUse)
+                return "创建失败，主机端口已被占用。";
+            return host ? "创建失败 · " + ex.GetBaseException().Message : "无法连接主机，请确认主机在线并核对邀请。";
+        }
+
+        private async Task LeaveRoom()
+        {
+            var room = net;
+            if (room == null) return;
+            leavingRoom = true; net = null;
+            SyncRoom();
+            try { await room.Leave(); }
+            finally { leavingRoom=false; if (!IsDisposed) UpdateGroupActions(); }
+        }
+
+        private async void EndGroup()
+        {
+            if (net == null) return;
+            bool host=net.State == RoomState.Hosting;
+            if (host && MessageBox.Show(this,"解散后，所有成员都将退出本组。","解散组",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            await LeaveRoom();
+            if (!IsDisposed && net == null) status.Text=host ? "已解散组。" : "已退出组。";
+        }
+
+        private void InviteDialog(bool host)
+        {
+            if (leavingRoom || (host ? net == null || net.Invitation == null : net != null)) return;
+            using (var dialog = new Form { Text=host ? "邀请加入" : "加入组", Font=Font, BackColor=Sage.Canvas,
+                FormBorderStyle=FormBorderStyle.FixedDialog, StartPosition=FormStartPosition.CenterParent,
+                ShowInTaskbar=false, MaximizeBox=false, MinimizeBox=false, ClientSize=new Size(470,200) })
+            {
+                var grid=Grid(1); grid.Padding=new Padding(16); Row(grid,32); Row(grid,32); FillRow(grid); Row(grid,42);
+                grid.Controls.Add(LabelOf(host ? "复制邀请并发给同事" : "粘贴主机发来的完整邀请",10,true),0,0);
+                var input=new TextBox { Dock=DockStyle.Fill, ReadOnly=host, MaxLength=512, Text=host ? net.Invitation : "" };
+                grid.Controls.Add(input,0,1);
+                var feedback=LabelOf("",9); feedback.ForeColor=Sage.Muted; grid.Controls.Add(feedback,0,2);
+                var button=new SageButton(); Network attempt=null;
+                ActionButton(host ? "复制邀请" : "加入组",async delegate {
+                    if (host)
+                    {
+                        try { Clipboard.SetText(input.Text); feedback.Text="邀请已复制。"; }
+                        catch (System.Runtime.InteropServices.ExternalException) { input.SelectAll(); feedback.Text="请按 Ctrl+C 复制邀请。"; }
+                        return;
+                    }
+                    if (net != null) return;
+                    var room=NewRoom(); attempt=room; button.Enabled=false; feedback.Text="正在连接主机…";
+                    try
+                    {
+                        await room.Join(input.Text);
+                        if (!dialog.IsDisposed && net == room)
+                        {
+                            attempt=null; status.Text="已加入组。"; dialog.DialogResult=DialogResult.OK;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        if (net == room) { net=null; room.Dispose(); SyncRoom(); }
+                        if (!dialog.IsDisposed) { feedback.Text=ConnectionError(ex,false); button.Enabled=true; }
+                    }
+                },true,button);
+                button.Anchor=AnchorStyles.Right; grid.Controls.Add(button,0,3); dialog.Controls.Add(grid);
+                dialog.AcceptButton=button;
+                dialog.FormClosing+=delegate {
+                    if (attempt!=null && net==attempt) { net=null; attempt.Dispose(); SyncRoom(); }
+                };
+                dialog.ShowDialog(this);
             }
         }
 

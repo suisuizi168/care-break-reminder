@@ -10,7 +10,6 @@ namespace LanBell
         private readonly ListView jobs = new ListView();
         private readonly ContextMenuStrip jobMenu = new ContextMenuStrip();
         private bool ticking;
-        private int ticks;
 
         private void BuildRecords()
         {
@@ -65,12 +64,13 @@ namespace LanBell
         private string SavePlan(Reminder original, string originalState, DateTime due)
         {
             if (!profile.Data.Joined) return "请先加入通知组。";
+            if (original != null && original.RoomId != net.RoomId) return "此计划属于之前的组，请为当前组新建计划。";
             var list = profile.Data.Jobs;
             int index = original == null ? list.Count : list.IndexOf(original);
             if (original != null && (index < 0 || original.State != originalState || original.State == "发送中"))
                 return "计划状态已改变，请关闭后重新打开。";
             var updated = new Reminder { DueUtc = due.ToUniversalTime().Ticks, Groups = new[] { DeviceGroups.BuiltIn },
-                Mode = localTest ? "本机" : "局域网",
+                RoomId = net.RoomId, Mode = localTest ? "本机" : "通知组",
                 Message = original != null && original.State == "待发送" && CareMessages.Contains(original.Message)
                     ? original.Message : CareMessages.Pick() };
             if (original == null) list.Add(updated);
@@ -123,16 +123,9 @@ namespace LanBell
         {
             UpdateCooldownButtons();
             if (ticking) return;
-            if (addressChanged && !busy)
-            {
-                addressChanged = false;
-                EnsureConnectionForRefresh();
-            }
-            if (net == null) return;
             ticking = true;
             try
             {
-                if (!net.Lan && ++ticks % 2 == 0) net.Refresh();
                 await ReminderScheduler.DispatchDue(profile, () => net, () => busy,
                     SendReminder, PaintJobs);
             }

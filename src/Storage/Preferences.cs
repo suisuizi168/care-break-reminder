@@ -14,7 +14,6 @@ namespace LanBell
         public string[] NotifyLocalGroups = new string[0];
         public string[] NotificationGroups = new string[0];
         public string Name = NewDeviceName();
-        public string AdapterAddress = "", AdapterId;
         public bool DoNotDisturb, NotifyLocal, WelcomeAcknowledged;
         internal bool Joined { get { return Array.IndexOf(Memberships, DeviceGroups.BuiltIn) >= 0; } }
         public bool ShouldSerializeNotifyLocalGroups() { return false; }
@@ -37,14 +36,13 @@ namespace LanBell
         public bool ShouldSerializeNotificationGroups() { return false; }
         public GroupShortcut[] GroupShortcuts = new GroupShortcut[0];
         public List<Reminder> Jobs = new List<Reminder>();
-        public List<KnownPeer> Contacts = new List<KnownPeer>();
     }
 
     public sealed class ReceiveRule
     {
         public bool LaunchProgram, LaunchBrowser, Maximize;
         internal bool OpensWindow { get { return LaunchProgram || LaunchBrowser; } }
-        public int SilenceMinutes = 3;
+        public int SilenceMinutes = 0;
         public string ProgramPath, DisplayId, DisplayLabel;
         public string BrowserUrl = "https://www.baidu.com/";
 
@@ -53,9 +51,4 @@ namespace LanBell
 
     public sealed class GroupShortcut { public string Group, Keys; }
 
-    public sealed class KnownPeer
-    {
-        public string Id, Address, Name, Scope;
-        public string[] Memberships = new string[0];
-    }
 }

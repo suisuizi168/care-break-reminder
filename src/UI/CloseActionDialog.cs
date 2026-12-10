@@ -8,7 +8,7 @@ namespace LanBell
         private readonly CheckBox remember = new CheckBox { Text = "记住我的选择", AutoSize = true };
         internal bool RememberChoice { get { return remember.Checked; } }
 
-        internal CloseActionDialog()
+        internal CloseActionDialog(bool host)
         {
             Text = "关闭" + Program.DisplayName;
             Font = new Font("Microsoft YaHei UI", 9.5f);
@@ -20,7 +20,7 @@ namespace LanBell
             ClientSize = new Size(366, 152);
             Controls.Add(new Label {
                 Location = new Point(16, 16), Size = new Size(334, 44),
-                Text = "最小化后仍可接收提醒、执行定时任务。完全退出将停止本次运行。"
+                Text = host ? "最小化到托盘后仍可转发提醒。完全退出将解散当前组。" : "最小化后仍可接收提醒、执行定时任务。完全退出将停止本次运行。"
             });
             remember.Location = new Point(16, 66);
             Controls.Add(remember);

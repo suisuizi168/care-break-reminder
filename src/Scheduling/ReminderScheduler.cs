@@ -23,11 +23,10 @@ namespace LanBell
                 if (isBusy()) break;
                 if (!profile.Data.Jobs.Contains(job)) continue;
                 var network = currentNetwork();
-                if (network == null) break;
                 if (DateTime.UtcNow.Ticks - job.DueUtc > TimeSpan.FromMinutes(1).Ticks)
                     job.State = "已错过";
-                else if (job.Mode != network.Mode)
-                    job.State = "未发送 · 运行模式不符";
+                else if (network == null || !network.Online || job.RoomId != network.RoomId)
+                    job.State = "未发送 · 原组未连接";
                 else
                 {
                     job.State = "发送中";

@@ -39,6 +39,8 @@ namespace LanBell
                     bindings.Add(new GroupShortcut { Group = legacy[0], Keys = Data.Shortcut });
                 Data.GroupShortcuts = bindings.ToArray();
                 Data.NotificationGroups = new string[0];
+                foreach (var job in Data.Jobs.Where(j => j.State == "待发送" && string.IsNullOrEmpty(j.RoomId)))
+                    job.State = "已停用 · 旧计划未绑定组";
                 Data.Shortcut = null;
                 Data.Memberships = new string[0];
             }
