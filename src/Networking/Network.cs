@@ -53,8 +53,9 @@ namespace LanBell
                 if (adapter.InterfaceIndex > 0)
                 {
                     const SocketOptionName ipUnicastInterface = (SocketOptionName)31;
-                    outgoing.Client.SetSocketOption(SocketOptionLevel.IP, ipUnicastInterface,
-                        IPAddress.HostToNetworkOrder(adapter.InterfaceIndex));
+                    int index = IPAddress.HostToNetworkOrder(adapter.InterfaceIndex);
+                    outgoing.Client.SetSocketOption(SocketOptionLevel.IP, ipUnicastInterface, index);
+                    udp.Client.SetSocketOption(SocketOptionLevel.IP, ipUnicastInterface, index);
                 }
                 RestoreDirectory();
                 var socket = udp.Client;
@@ -70,7 +71,11 @@ namespace LanBell
                 marker.Write(bytes,0,bytes.Length); marker.Flush();
             }
             Accept();
-            if (Lan) StartPresence();
+            if (Lan)
+            {
+                directoryStarted = true;
+                if (profile.Data.Joined) AnnounceMembership();
+            }
             else Refresh();
         }
 
@@ -86,7 +91,7 @@ namespace LanBell
             lock (directoryLock)
             {
                 lastPacketTime = Math.Max(lastPacketTime + 1, DateTime.UtcNow.Ticks);
-                return new Packet { Kind=kind, Id=profile.Data.Id, Name=profile.Data.Name, Token=Guid.NewGuid().ToString("N"),
+                return new Packet { Kind=kind, ReplyToSource=kind=="find", Id=profile.Data.Id, Name=profile.Data.Name, Token=Guid.NewGuid().ToString("N"),
                 Memberships=(kind=="find" || kind=="here") ? profile.Data.Memberships : null, Port=localPort, Time=lastPacketTime };
             }
         }
@@ -96,11 +101,16 @@ namespace LanBell
             lock (directoryLock)
             {
                 if (stopped) return;
-                if (presenceStarted)
+                if (directoryStarted)
                 {
                     try { SaveDirectory(); }
                     catch (Exception ex) { if (Error != null) Error("设备登记保存失败 · " + ex.Message); }
-                    SendToContacts("bye");
+                    try
+                    {
+                        if (profile.Data.Joined) BroadcastStatus("bye");
+                        else SendToContacts("bye");
+                    }
+                    catch (SocketException ex) { if (Error != null) Error("下线通告失败 · " + ex.Message); }
                 }
                 stopped = true;
             }

@@ -106,7 +106,7 @@ namespace LanBell
             {
                 n.Start();
                 directoryFeedback.Text = localTest ? "本机测试 · 点击刷新查看另一测试窗口。"
-                    : "已启动自动发现，正在等待其他设备上线。";
+                    : "点击刷新，可查找当前局域网内运行小助手的设备。";
                 PaintPeers();
             }
             catch (Exception ex)

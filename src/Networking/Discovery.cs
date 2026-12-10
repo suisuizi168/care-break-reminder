@@ -22,7 +22,9 @@ namespace LanBell
             if (Lan)
             {
                 if(outgoing == null) throw new InvalidOperationException("广播发现未开启");
-                var bytes=codec.Encode(NewPacket("find"));
+                var request = NewPacket("find");
+                request.ConfirmDiscovery = true;
+                var bytes = codec.Encode(request);
                 outgoing.Send(bytes, bytes.Length, DiscoveryEndpoint(adapter.Broadcast));
             }
             else
@@ -63,14 +65,14 @@ namespace LanBell
 
         private Task directoryRefreshTask;
 
-        internal Task RefreshDirectory()
+        internal Task RefreshDirectory(bool announceJoin = false)
         {
             if (!Lan)
             {
                 Refresh();
                 return Task.FromResult(0);
             }
-            if (directoryRefreshTask == null || directoryRefreshTask.IsCompleted)
+            if (announceJoin || directoryRefreshTask == null || directoryRefreshTask.IsCompleted)
             {
                 Refresh();
                 directoryRefreshTask = Task.Delay(1500);
@@ -124,6 +126,30 @@ namespace LanBell
             }
         }
 
+        private readonly Dictionary<string, string> pendingReplies = new Dictionary<string, string>();
+        private bool announcementScheduled;
+
+        private async void SendUnconfirmedAnnouncement()
+        {
+            announcementScheduled = true;
+            await Task.Delay(900).ConfigureAwait(false);
+            lock (directoryLock)
+            {
+                announcementScheduled = false;
+                if (stopped || pendingReplies.Count == 0) return;
+                pendingReplies.Clear();
+                try
+                {
+                    var bytes = codec.Encode(NewPacket("here"));
+                    outgoing.Send(bytes, bytes.Length, DiscoveryEndpoint(adapter.Broadcast));
+                }
+                catch (SocketException ex)
+                {
+                    if (Error != null) Error("设备通告失败 · " + ex.Message);
+                }
+            }
+        }
+
         private void OnDiscovery(byte[] bytes, IPEndPoint remote)
         {
             if (bytes.Length > PacketCodec.MaxFrame || !adapter.Contains(remote.Address)) return;
@@ -131,17 +157,43 @@ namespace LanBell
             try { packet = codec.Decode(bytes); }
             catch (ArgumentException) { return; }
             catch (InvalidOperationException) { return; }
-            if (packet == null || packet.Id == profile.Data.Id || packet.Port != MessagePort ||
-                (packet.Kind != "find" && packet.Kind != "here" && packet.Kind != "bye")) return;
-            if (!RecordPresence(packet, remote.Address)) return;
-            if (Changed != null) Changed();
-            if (packet.Kind == "find" && !stopped)
+            if (packet == null || packet.Id == profile.Data.Id || packet.Port != MessagePort) return;
+            lock (directoryLock)
             {
-                lock (directoryLock)
+                if (stopped) return;
+                if (packet.Kind == "seen")
                 {
-                    if (stopped) return;
-                    var response = codec.Encode(NewPacket("here"));
-                    outgoing.Send(response, response.Length, DiscoveryEndpoint(remote.Address));
+                    string token;
+                    if (packet.To == profile.Data.Id && pendingReplies.TryGetValue(packet.Id, out token) &&
+                        token == packet.Token) pendingReplies.Remove(packet.Id);
+                    return;
+                }
+                if (packet.Kind != "find" && packet.Kind != "here" && packet.Kind != "bye") return;
+                if (packet.Kind == "here" && packet.To != null && packet.To != profile.Data.Id) return;
+                if (RecordPresence(packet, remote.Address) && Changed != null) Changed();
+
+                if (packet.Kind == "find")
+                {
+                    var reply = NewPacket("here");
+                    if (packet.ConfirmDiscovery)
+                    {
+                        reply.To = packet.Id;
+                        reply.ConfirmDiscovery = true;
+                        pendingReplies[packet.Id] = reply.Token;
+                        if (!announcementScheduled) SendUnconfirmedAnnouncement();
+                    }
+                    var destination = packet.ReplyToSource ? remote : DiscoveryEndpoint(remote.Address);
+                    var socket = packet.ConfirmDiscovery ? udp : outgoing;
+                    var bytesToSend = codec.Encode(reply);
+                    socket.Send(bytesToSend, bytesToSend.Length, destination);
+                }
+                else if (packet.Kind == "here" && packet.ConfirmDiscovery && packet.To == profile.Data.Id)
+                {
+                    var confirmation = NewPacket("seen");
+                    confirmation.Token = packet.Token;
+                    confirmation.To = packet.Id;
+                    var ack = codec.Encode(confirmation);
+                    outgoing.Send(ack, ack.Length, remote);
                 }
             }
         }

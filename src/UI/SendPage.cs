@@ -15,7 +15,7 @@ namespace LanBell
             PaintDirectory(online);
         }
 
-        private static readonly TimeSpan SendCooldown = TimeSpan.FromSeconds(60);
+        private static readonly TimeSpan SendCooldown = TimeSpan.FromSeconds(3);
         private readonly Stopwatch sendClock = Stopwatch.StartNew();
         private readonly Dictionary<string, long> nextGroupSend = new Dictionary<string, long>(DeviceGroups.Comparer);
 
@@ -55,7 +55,7 @@ namespace LanBell
                 long sentUtc = DateTime.UtcNow.Ticks;
                 if (local) ReceiveReminder(profile.Data.Id, "本机", message, group, sentUtc);
                 var targets = network == null ? new List<Target>() : network.Peers.Values
-                    .Where(peer => peer.Memberships.Contains(group, GroupNames))
+                    .Where(network.IsCurrentMember)
                     .Select(peer => new Target { Id = peer.Id, Name = peer.Name }).ToList();
                 if (targets.Count == 0)
                 {
@@ -115,7 +115,9 @@ namespace LanBell
                 if (!IsDisposed && !Disposing && owner == net)
                 {
                     status.Text = result;
-                    if (owner != null) BeginInvoke((Action)delegate { RefreshDirectoryView(owner); });
+                    if (owner != null) BeginInvoke((Action)delegate {
+                        if (profile.Data.Joined) RefreshDirectoryView(owner);
+                    });
                 }
                 return result;
             }

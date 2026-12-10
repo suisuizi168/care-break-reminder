@@ -10,7 +10,13 @@ namespace LanBell
     {
         private readonly object directoryLock = new object();
         private readonly Dictionary<string, long> departures = new Dictionary<string, long>();
-        private bool presenceStarted;
+        private bool directoryStarted;
+        private long presenceRevision, groupStartRevision;
+
+        internal bool IsCurrentMember(Peer peer)
+        {
+            return (!Lan || peer.Revision > groupStartRevision) && peer.Memberships.Contains(DeviceGroups.BuiltIn);
+        }
 
         internal void RestoreDirectory()
         {
@@ -70,27 +76,45 @@ namespace LanBell
                     Peers.TryRemove(other.Id, out removed);
                 }
                 Peers[packet.Id] = new Peer { Id = packet.Id, Name = packet.Name, Address = ip,
-                    Port = packet.Port, Memberships = packet.Memberships, PresenceTime = packet.Time };
+                    Port = packet.Port, Memberships = packet.Memberships, PresenceTime = packet.Time, Revision = ++presenceRevision };
                 return true;
             }
         }
 
-        private void StartPresence()
+        internal void AnnounceMembership()
         {
-            presenceStarted = true;
-            try { RefreshDirectory(); }
-            catch (SocketException ex) { if (Error != null) Error("上线发现失败 · " + ex.Message); }
+            if (stopped) return;
+            if (!Lan) { Refresh(); return; }
+            try
+            {
+                if (profile.Data.Joined)
+                {
+                    lock (directoryLock) groupStartRevision = presenceRevision;
+                    RefreshDirectory(true);
+                }
+                else BroadcastStatus("here");
+            }
+            catch (SocketException ex)
+            {
+                if (Error != null) Error("组状态通告失败 · " + ex.Message);
+            }
+        }
+
+        private void BroadcastStatus(string kind)
+        {
+            var bytes = codec.Encode(NewPacket(kind));
+            outgoing.Send(bytes, bytes.Length, DiscoveryEndpoint(adapter.Broadcast));
         }
 
         internal void AnnounceToContacts()
         {
-            if (Lan && !stopped) SendToContacts("here");
+            if (Lan && !stopped && profile.Data.Joined) SendToContacts("here");
         }
 
         private void SendToContacts(string kind)
         {
             var bytes = codec.Encode(NewPacket(kind));
-            foreach (var peer in Peers.Values)
+            foreach (var peer in Peers.Values.Where(p => p.PresenceTime > 0))
             {
                 try { outgoing.Send(bytes, bytes.Length, DiscoveryEndpoint(IPAddress.Parse(peer.Address))); }
                 catch (SocketException ex) { if (Error != null) Error("状态通告发送失败 · " + ex.Message); }

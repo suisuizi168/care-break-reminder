@@ -5,6 +5,6 @@
         public string Id, Name, Address;
         public string[] Memberships = new string[0];
         public int Port;
-        internal long PresenceTime;
+        internal long PresenceTime, Revision;
     }
 }

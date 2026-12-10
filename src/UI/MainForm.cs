@@ -61,7 +61,7 @@ namespace LanBell
             Shown+=delegate
             {
                 if (!ConfirmWelcome()) { quitting = true; Close(); return; }
-                InitializeConnection(); RegisterInitial();
+                InitializeConnection();
                 ReminderScheduler.Recover(profile.Data.Jobs);
                 profile.Save(); PaintJobs(); timer.Interval=1000; timer.Tick+=OnTick; timer.Start();
             };

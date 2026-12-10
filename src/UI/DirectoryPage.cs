@@ -142,11 +142,13 @@ namespace LanBell
             footer.Controls.Add(refresh, 1, 0);
             layout.Controls.Add(footer, 0, 1);
             deviceDialog.Controls.Add(layout);
+            deviceDialog.VisibleChanged += delegate {
+                if (deviceDialog.Visible) RefreshPeers();
+            };
         }
 
         private void RefreshPeers()
         {
-            if (busy) return;
             if (!localTest) EnsureConnectionForRefresh();
             RefreshDirectoryView(net);
         }
@@ -162,7 +164,10 @@ namespace LanBell
                 await owner.RefreshDirectory();
                 if (IsDisposed || Disposing || net != owner) return;
                 PaintPeers();
-                ShowRefreshResult("刷新完成 · 设备列表共 " + owner.Peers.Count + " 台。");
+                int count = owner.Peers.Count;
+                ShowRefreshResult(owner.Lan && count == 0
+                    ? "未发现设备 · 请核对两端网卡和子网。"
+                    : "刷新完成 · 设备列表共 " + count + " 台。");
             }
             catch (Exception ex)
             {
@@ -189,7 +194,7 @@ namespace LanBell
             if (lastDirectory != null && lastDirectory.Length == online.Length &&
                 lastName == local.Name && lastMemberships.SequenceEqual(local.Memberships, GroupNames) &&
                 lastDirectory.Zip(online, (a, b) => a.Id == b.Id && a.Name == b.Name &&
-                    a.Address == b.Address && a.Memberships.SequenceEqual(b.Memberships, GroupNames)).All(equal => equal)) return;
+                    a.Address == b.Address && (!local.Joined || net.IsCurrentMember(a) == net.IsCurrentMember(b))).All(equal => equal)) return;
 
             lastDirectory = online;
             lastName = local.Name;
@@ -213,9 +218,12 @@ namespace LanBell
             groupTree.BeginUpdate();
             root.Nodes.Clear();
             root.ToolTipText = local.Joined ? "右键组名可退出" : "双击组名可加入";
-            if (local.Joined) root.Nodes.Add(local.Id, local.Name + "（本机）");
-            foreach (var peer in online.Where(p => p.Memberships.Contains(group, GroupNames)))
-                root.Nodes.Add(peer.Id, peer.Name);
+            if (local.Joined)
+            {
+                root.Nodes.Add(local.Id, local.Name + "（本机）");
+                foreach (var peer in online.Where(p => net.IsCurrentMember(p)))
+                    root.Nodes.Add(peer.Id, peer.Name);
+            }
             if (expand) root.Expand();
             groupTree.SelectedNode = selectedId != null && root.Nodes.ContainsKey(selectedId) ? root.Nodes[selectedId] : selectedId == group ? root : null;
             groupTree.EndUpdate();
@@ -238,12 +246,13 @@ namespace LanBell
                 status.Text = "组信息保存失败 · " + ex.Message;
                 return;
             }
-            if (net != null && net.Lan) net.AnnounceToContacts();
+            if (net != null) net.AnnounceMembership();
             if (!join) ReleaseKey(RegisteredId(value));
             PaintPeers();
             var root = groupTree.Nodes.Cast<TreeNode>().FirstOrDefault(node => GroupNames.Equals(node.Name, value));
             if (root != null) { root.Expand(); groupTree.SelectedNode = root; }
             status.Text = (join ? "已加入「" : "已退出「") + value + "」。";
+            if (join) RegisterInitial();
         }
     }
 }

@@ -33,13 +33,14 @@ namespace LanBell
                     job.Message = CareMessages.Pick();
                 var legacy = Data.Memberships.Intersect(Data.NotificationGroups ?? new string[0], DeviceGroups.Comparer).ToArray();
                 var bindings = (Data.GroupShortcuts ?? new GroupShortcut[0]).Where(b => b != null &&
-                    Data.Memberships.Contains(b.Group, DeviceGroups.Comparer) && !string.IsNullOrWhiteSpace(b.Keys))
+                    DeviceGroups.Comparer.Equals(b.Group, DeviceGroups.BuiltIn) && !string.IsNullOrWhiteSpace(b.Keys))
                     .GroupBy(b => b.Group, DeviceGroups.Comparer).Select(g => g.First()).ToList();
                 if (bindings.Count == 0 && legacy.Length == 1 && !string.IsNullOrEmpty(Data.Shortcut) && Data.Shortcut != "无")
                     bindings.Add(new GroupShortcut { Group = legacy[0], Keys = Data.Shortcut });
                 Data.GroupShortcuts = bindings.ToArray();
                 Data.NotificationGroups = new string[0];
                 Data.Shortcut = null;
+                Data.Memberships = new string[0];
             }
             else
             {
