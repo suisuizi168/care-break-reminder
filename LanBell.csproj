@@ -6,8 +6,8 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>LanBell</RootNamespace>
     <Edition Condition="'$(Edition)' == ''">Guest</Edition>
-    <AssemblyName Condition="'$(Edition)' != 'Host'">提示喝水小助手(轻量版)-客机端</AssemblyName>
-    <AssemblyName Condition="'$(Edition)' == 'Host'">提示喝水小助手(轻量版)-主机端</AssemblyName>
+    <AssemblyName Condition="'$(Edition)' != 'Host'">提示喝水小助手(精简)-客机端</AssemblyName>
+    <AssemblyName Condition="'$(Edition)' == 'Host'">提示喝水小助手(精简)-主机端</AssemblyName>
     <IntermediateOutputPath>obj\$(Configuration)\$(Edition)\</IntermediateOutputPath>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <ApplicationIcon>src\Assets\LanBell.ico</ApplicationIcon>

@@ -6,14 +6,14 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle(LanBell.Program.DisplayName)]
 [assembly: System.Reflection.AssemblyProduct(LanBell.Program.DisplayName)]
-[assembly: System.Reflection.AssemblyVersion("3.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.0.1.0")]
 
 namespace LanBell
 {
     internal static class Program
     {
-        internal const string DisplayName = "提示喝水小助手(轻量版)";
+        internal const string DisplayName = "提示喝水小助手(精简)";
 #if !HOST
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);

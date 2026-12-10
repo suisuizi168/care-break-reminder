@@ -20,16 +20,34 @@ namespace LanBell
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] private static extern int AssocQueryString(uint flags, uint type, string association, string verb, StringBuilder result, ref uint length);
 
-        internal static string DefaultBrowser()
+        private static string AssociationValue(string scheme, uint type)
         {
             uint size = 0;
-            const uint protocol = 0x1000, executable = 2;
-            AssocQueryString(protocol, executable, "https", "open", null, ref size);
-            if (size == 0 || size > 32768) throw new IOException("Windows 未返回默认浏览器，请检查 HTTPS 默认应用。");
+            const uint protocol = 0x1000;
+            AssocQueryString(protocol, type, scheme, "open", null, ref size);
+            if (size == 0 || size > 32768) return null;
             var path = new StringBuilder((int)size);
-            if (AssocQueryString(protocol, executable, "https", "open", path, ref size) != 0)
-                throw new IOException("无法读取当前默认浏览器。");
-            return path.ToString();
+            return AssocQueryString(protocol, type, scheme, "open", path, ref size) == 0 ? path.ToString() : null;
+        }
+
+        internal static string BrowserExecutable(string scheme)
+        {
+            const uint executable = 2;
+            string path = AssociationValue(scheme, executable);
+            if (!File.Exists(path) || !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
+                return null;
+            switch (Path.GetFileName(path).ToLowerInvariant())
+            {
+                case "rundll32.exe": case "launchwinapp.exe": case "applicationframehost.exe":
+                case "explorer.exe": return null;
+                default: return path;
+            }
+        }
+
+        internal static string BrowserAppId(string scheme)
+        {
+            const uint appId = 21;
+            return AssociationValue(scheme, appId);
         }
 
         private static bool Matches(int pid, string path)

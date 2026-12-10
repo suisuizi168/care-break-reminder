@@ -55,7 +55,8 @@ namespace LanBell
 #endif
         {
             string url = rule.LaunchBrowser ? WebAddress(rule.BrowserUrl) : "";
-            string path = LocalExecutable(rule.LaunchBrowser ? DesktopWindows.DefaultBrowser() : rule.ProgramPath);
+            string scheme = url.Length == 0 ? Uri.UriSchemeHttps : new Uri(url).Scheme;
+            string path = rule.LaunchBrowser ? DesktopWindows.BrowserExecutable(scheme) : LocalExecutable(rule.ProgramPath);
             Instance slot;
             string key = (rule.LaunchBrowser ? "browser:" : "program:") + path;
             if (!instances.TryGetValue(key, out slot)) instances.Add(key, slot = new Instance());
@@ -63,8 +64,16 @@ namespace LanBell
             try
             {
                 if (disposed) throw new ObjectDisposedException(Program.DisplayName);
-                bool reuse = url.Length == 0 && DesktopWindows.BelongsTo(slot.Window, path);
+                bool reuse = path != null && url.Length == 0 && DesktopWindows.BelongsTo(slot.Window, path);
                 var window = reuse ? slot.Window : await LaunchWindow(path, rule.LaunchBrowser, url);
+                if (window == IntPtr.Zero)
+                {
+#if HOST
+                    return "已交由默认浏览器打开";
+#else
+                    return;
+#endif
+                }
                 if (url.Length == 0) slot.Window = window;
                 var display = NotificationDisplay.Connected().FirstOrDefault(d =>
                     string.Equals(d.Id, rule.DisplayId, StringComparison.OrdinalIgnoreCase));
@@ -81,14 +90,14 @@ namespace LanBell
 
         private async Task<IntPtr> LaunchWindow(string path, bool browser, string url)
         {
-            var before = new HashSet<IntPtr>(DesktopWindows.ForExecutable(path));
+            var before = path == null ? new HashSet<IntPtr>() : new HashSet<IntPtr>(DesktopWindows.ForExecutable(path));
             var previousForeground = DesktopWindows.GetForegroundWindow();
             string arguments = "";
             bool expectNewWindow = false;
             if (browser || before.Count > 0)
             {
                 string target = url.Length == 0 ? "about:blank" : "\"" + url + "\"";
-                switch (Path.GetFileNameWithoutExtension(path).ToLowerInvariant())
+                switch ((Path.GetFileNameWithoutExtension(path) ?? "").ToLowerInvariant())
                 {
                     case "firefox": arguments = "-new-window " + target; expectNewWindow = true; break;
                     case "chrome": case "msedge": case "brave": case "vivaldi": case "opera":
@@ -98,10 +107,27 @@ namespace LanBell
                         break;
                 }
             }
-            using (var process = Process.Start(new ProcessStartInfo(path, arguments) {
-                UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(path)
-            }))
+            string appId = browser && !expectNewWindow && url.Length == 0 ? DesktopWindows.BrowserAppId(Uri.UriSchemeHttps) : null;
+            bool viaShell = browser && (path == null || (!expectNewWindow && (url.Length > 0 || !string.IsNullOrEmpty(appId))));
+            Process started = null;
+            if (!viaShell)
             {
+                try
+                {
+                    started = Process.Start(new ProcessStartInfo(path, arguments) {
+                        UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(path)
+                    });
+                }
+                catch (Win32Exception ex)
+                {
+                    if (!browser || ex.NativeErrorCode == 1223) throw;
+                    viaShell = true;
+                }
+            }
+            if (viaShell) started = OpenAssociatedBrowser(url, appId);
+            using (var process = started)
+            {
+                if (path == null) return IntPtr.Zero;
                 var wait = Stopwatch.StartNew();
                 while (wait.ElapsedMilliseconds < 8000)
                 {
@@ -109,24 +135,35 @@ namespace LanBell
                     var windows = DesktopWindows.ForExecutable(path);
                     var window = windows.FirstOrDefault(h => !before.Contains(h));
                     if (window != IntPtr.Zero) return window;
-                    if (expectNewWindow)
-                    {
-                        await Task.Delay(120);
-                        continue;
-                    }
-                    if (process != null && !process.HasExited)
+                    if (!expectNewWindow && process != null && !process.HasExited)
                     {
                         process.Refresh();
                         window = process.MainWindowHandle;
                         if (DesktopWindows.BelongsTo(window, path)) return window;
                     }
                     var foreground = DesktopWindows.GetForegroundWindow();
-                    if (wait.ElapsedMilliseconds >= 700 && foreground != previousForeground && windows.Contains(foreground)) return foreground;
-                    if (wait.ElapsedMilliseconds >= 1500 && windows.Count == 1 && before.Contains(windows[0])) return windows[0];
+                    if ((!expectNewWindow || browser) && wait.ElapsedMilliseconds >= 700 && foreground != previousForeground && windows.Contains(foreground)) return foreground;
+                    if (!expectNewWindow && !viaShell && wait.ElapsedMilliseconds >= 1500 && windows.Count == 1 && before.Contains(windows[0])) return windows[0];
                     await Task.Delay(120);
                 }
+                var active = DesktopWindows.GetForegroundWindow();
+                if (browser && DesktopWindows.BelongsTo(active, path)) return active;
+                if (viaShell) return IntPtr.Zero;
                 throw new IOException("已调用程序，但未能确定要显示的主窗口。");
             }
+        }
+
+        private static Process OpenAssociatedBrowser(string url, string appId)
+        {
+            string target = url;
+            if (url.Length == 0)
+            {
+                appId = appId ?? DesktopWindows.BrowserAppId(Uri.UriSchemeHttps);
+                if (string.IsNullOrWhiteSpace(appId))
+                    throw new IOException("请在 Windows 设置中选择默认浏览器，或填写要打开的网址。");
+                target = @"shell:AppsFolder\" + appId;
+            }
+            return Process.Start(new ProcessStartInfo(target) { UseShellExecute = true, Verb = "open" });
         }
 
         [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }

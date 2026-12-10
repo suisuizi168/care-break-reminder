@@ -6,11 +6,11 @@ call Build.cmd Release
 if errorlevel 1 goto failed
 if not exist "dist" mkdir "dist" || goto failed
 for %%R in (主机端 客机端) do (
-    copy /b /y "bin\Release\提示喝水小助手(轻量版)-%%R.exe" "dist\提示喝水小助手(轻量版)-%%R.tmp" >nul || goto failed
+    copy /b /y "bin\Release\提示喝水小助手(精简)-%%R.exe" "dist\提示喝水小助手(精简)-%%R.tmp" >nul || goto failed
 )
 for %%R in (主机端 客机端) do (
-    move /y "dist\提示喝水小助手(轻量版)-%%R.tmp" "dist\提示喝水小助手(轻量版)-%%R.exe" >nul || goto failed
-    echo Published "%CD%\dist\提示喝水小助手(轻量版)-%%R.exe"
+    move /y "dist\提示喝水小助手(精简)-%%R.tmp" "dist\提示喝水小助手(精简)-%%R.exe" >nul || goto failed
+    echo Published "%CD%\dist\提示喝水小助手(精简)-%%R.exe"
 )
 popd
 exit /b 0

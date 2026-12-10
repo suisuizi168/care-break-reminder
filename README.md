@@ -1,15 +1,17 @@
-# 提示喝水小助手(轻量版)
+# 提示喝水小助手(精简)
 
 一款用于 Windows 的局域网喝水提醒工具。主机创建组并发出邀请，组内任何人都可以点「发送通知」或按快捷键提醒大家。客机首页显示在线人数和送达回执，提醒中不包含发送者姓名或自定义消息。
 
-## 下载
+## 下载 v3.0.1
 
 | 你要做什么 | 下载哪个文件 |
 | --- | --- |
-| 创建组、邀请成员、查看在线设备和本次运行的收发记录 | [主机端 EXE](https://github.com/suisuizi168/care-break-reminder/releases/download/v3.0.0/CareBreak-Host.exe) |
-| 加入组、发送和接收提醒 | [客机端 EXE](https://github.com/suisuizi168/care-break-reminder/releases/download/v3.0.0/CareBreak-Guest.exe) |
+| 创建组、邀请成员、查看在线设备和本次运行的收发记录 | [下载主机端 CareBreak-Host.exe](https://github.com/suisuizi168/care-break-reminder/releases/download/v3.0.1/CareBreak-Host.exe) |
+| 加入组、发送和接收提醒 | [下载客机端 CareBreak-Guest.exe](https://github.com/suisuizi168/care-break-reminder/releases/download/v3.0.1/CareBreak-Guest.exe) |
 
-两个 EXE 均可独立运行，需要 .NET Framework 4.7.2 或更高版本。主客双方请配套使用 3.0 版，并重新创建邀请。仓库的 [dist 目录](dist/) 也提供中文文件名的同一组程序。
+两个 EXE 均可独立运行，需要 .NET Framework 4.7.2 或更高版本。升级前请先从托盘退出旧程序。仓库的 [dist 目录](dist/) 提供相同文件的中文命名版本。
+
+v3.0.1 改进了浏览器提醒：程序按网址使用 Windows 的 HTTP 或 HTTPS 默认应用；无法直接启动浏览器时，会尝试交给系统打开网址。可在「本机设置 → 本机测试」中验证。[版本说明](https://github.com/suisuizi168/care-break-reminder/releases/tag/v3.0.1)
 
 ## 第一次使用
 

@@ -33,7 +33,7 @@ exit /b 1
 :role
 set "toastRefs="
 if "%2"=="" set "toastRefs=/reference:System.Runtime.dll,System.Runtime.InteropServices.WindowsRuntime.dll,%WINDIR%\System32\WinMetadata\Windows.UI.winmd,%WINDIR%\System32\WinMetadata\Windows.Data.winmd,%WINDIR%\System32\WinMetadata\Windows.Foundation.winmd"
-"%compiler%" /nologo /codepage:65001 /target:winexe /platform:anycpu %flags% %2 %toastRefs% /out:"bin\%config%\提示喝水小助手(轻量版)-%1.exe" /win32icon:"src\Assets\LanBell.ico" /reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll,System.Xml.dll /recurse:"src\*.cs"
+"%compiler%" /nologo /codepage:65001 /target:winexe /platform:anycpu %flags% %2 %toastRefs% /out:"bin\%config%\提示喝水小助手(精简)-%1.exe" /win32icon:"src\Assets\LanBell.ico" /reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll,System.Xml.dll /recurse:"src\*.cs"
 if errorlevel 1 exit /b 1
-echo Built bin\%config%\提示喝水小助手(轻量版)-%1.exe
+echo Built bin\%config%\提示喝水小助手(精简)-%1.exe
 exit /b 0
