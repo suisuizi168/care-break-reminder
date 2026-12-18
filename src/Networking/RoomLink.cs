@@ -48,7 +48,8 @@ namespace LanBell
                 case "ack": return new { Kind, Token };
                 case "report": return new { Kind, Token, Total, Delivered, Error };
                 case "reject": return new { Kind, Error };
-                case "ping": case "end": case "leave": return new { Kind };
+                case "end": return new { Kind, Error };
+                case "ping": case "leave": return new { Kind };
                 default: throw new InvalidDataException("未知的组消息。");
             }
         }
@@ -63,6 +64,7 @@ namespace LanBell
         internal readonly Stopwatch Idle = Stopwatch.StartNew();
 #if HOST
         internal string Id, Name;
+        internal bool Removed;
 #endif
         internal bool Closed { get; private set; }
 

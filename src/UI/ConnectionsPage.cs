@@ -19,7 +19,16 @@ namespace LanBell
             var room = new Network(profile);
             net = room;
             room.Changed = delegate { if (net == room && !IsDisposed) SyncRoom(); };
-            room.Ended = text => { if (net == room) { net=null; SyncRoom(); ReportStatus(text); } };
+            room.Ended = text => {
+                if (net != room) return;
+                net=null; SyncRoom(); ReportStatus(text);
+#if !HOST
+                if (room.InvitationExpired) UpdateInvitation(this, null);
+                if (!quitting && (text == Network.RemovedNotice || text == RoomFullException.Notice))
+                    MessageBox.Show(settingsDialog != null && settingsDialog.Visible ? settingsDialog : this,
+                        text,Program.DisplayName,MessageBoxButtons.OK,MessageBoxIcon.Information);
+#endif
+            };
             room.Received = (id, name, time) => {
                 if (net == room && room.Online)
                     ReceiveReminder(id, name, DeviceGroups.BuiltIn, time);
@@ -111,6 +120,18 @@ namespace LanBell
 #endif
         }
 
+#if !HOST
+        private void UpdateInvitation(Form owner, string invitation)
+        {
+            try { profile.SaveInvitation(invitation); }
+            catch (Exception)
+            {
+                MessageBox.Show(owner, invitation == null ? "无法清除本机保存的邀请。" : "已加入组，但无法在本机保存邀请。",
+                    Program.DisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+#endif
+
         private void InviteDialog()
         {
             if (leavingRoom) return;
@@ -125,8 +146,12 @@ namespace LanBell
                 FormBorderStyle=FormBorderStyle.FixedDialog, StartPosition=FormStartPosition.CenterParent,
                 ShowInTaskbar=false, MaximizeBox=false, MinimizeBox=false, ClientSize=new Size(458,156) })
             {
-                var grid=Grid(1); grid.Padding=new Padding(10); Row(grid,27); Row(grid,30); FillRow(grid); Row(grid,38);
-                grid.Controls.Add(LabelOf(prompt),0,0);
+                var grid=Grid(2); grid.Padding=new Padding(10); Row(grid,27); Row(grid,30); FillRow(grid); Row(grid,38);
+                grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+                grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                var promptLabel=LabelOf(prompt);
+                grid.Controls.Add(promptLabel,0,0);
+                grid.SetColumnSpan(promptLabel,2);
                 var input=new TextBox { Dock=DockStyle.Fill, MaxLength=512 };
                 var feedback=LabelOf("",9);
                 var button=new TextAction();
@@ -137,22 +162,49 @@ namespace LanBell
                     catch (System.Runtime.InteropServices.ExternalException) { input.SelectAll(); feedback.Text="请按 Ctrl+C 复制邀请。"; }
                 },false,button);
 #else
+                string saved = profile.LastInvitation();
+                input.Text = saved;
+                input.SelectAll();
+                var remember = new CheckBox { Text="记住入组邀请", Checked=saved.Length>0,
+                    AutoSize=true, Anchor=AnchorStyles.Left };
+                grid.Controls.Add(remember,0,3);
+                remember.CheckedChanged += delegate {
+                    if (remember.Checked || saved.Length == 0) return;
+                    UpdateInvitation(dialog, null);
+                    saved = string.Empty;
+                };
                 Network attempt=null;
                 ActionButton(action,async delegate {
                     if (net != null) return;
+                    string invitation = input.Text.Trim();
+                    input.ReadOnly=true; remember.Enabled=false;
                     var room=NewRoom(); attempt=room; button.Enabled=false; feedback.Text="正在连接主机…";
                     try
                     {
-                        await room.Join(input.Text);
+                        await room.Join(invitation);
                         if (!dialog.IsDisposed && net==room)
                         {
+                            if (remember.Checked && invitation != saved) UpdateInvitation(dialog, invitation);
                             attempt=null; dialog.DialogResult=DialogResult.OK;
                         }
                     }
                     catch (Exception ex)
                     {
                         if (net==room) { net=null; room.Dispose(); SyncRoom(); }
-                        if (!dialog.IsDisposed) { feedback.Text=ConnectionError(ex); button.Enabled=true; }
+                        if (dialog.IsDisposed || !dialog.Visible) return;
+                        input.ReadOnly=false; remember.Enabled=true;
+                        bool full = ex is RoomFullException;
+                        feedback.Text=full ? RoomFullException.Notice : ConnectionError(ex);
+                        if (invitation == saved && saved.Length > 0 && (room.InvitationExpired || ex is FormatException))
+                        {
+                            UpdateInvitation(dialog, null);
+                            saved = string.Empty;
+                            input.Clear();
+                            input.Focus();
+                            feedback.Text="主机已关闭或邀请已失效，请重新获取邀请。";
+                        }
+                        button.Enabled=true;
+                        if (full) MessageBox.Show(dialog,RoomFullException.Notice,title,MessageBoxButtons.OK,MessageBoxIcon.Information);
                     }
                 },false,button);
                 dialog.FormClosing+=delegate {
@@ -160,7 +212,8 @@ namespace LanBell
                 };
 #endif
                 grid.Controls.Add(input,0,1); grid.Controls.Add(feedback,0,2);
-                button.Anchor=AnchorStyles.Right; grid.Controls.Add(button,0,3); dialog.Controls.Add(grid);
+                grid.SetColumnSpan(input,2); grid.SetColumnSpan(feedback,2);
+                button.Anchor=AnchorStyles.Right; grid.Controls.Add(button,1,3); dialog.Controls.Add(grid);
                 dialog.AcceptButton=button;
                 dialog.ShowDialog(this);
             }

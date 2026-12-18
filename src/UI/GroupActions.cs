@@ -63,9 +63,10 @@ namespace LanBell
         {
             bool online=net!=null && net.Online;
 #if HOST
+            if (capacityInput != null) capacityInput.Enabled = net == null && !leavingRoom;
             roomPrimary.Text=net==null ? "创建组" : "解散组";
             inviteButton.Visible=online;
-            memberState.Text=online ? "组成员 · "+net.Members.Length : "尚未创建组";
+            memberState.Text=online ? "组成员 · "+net.Members.Length+"/"+profile.Data.RoomCapacity : "尚未创建组";
 #else
             roomPrimary.Text=net==null ? "加入组" : "退出组";
             memberState.Text=online ? "当前在线 "+net.OnlineCount+" 人" : net==null ? "尚未加入组" :

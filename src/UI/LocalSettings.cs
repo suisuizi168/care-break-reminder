@@ -9,6 +9,30 @@ namespace LanBell
         private Form settingsDialog;
         private TableLayoutPanel settingsGrid;
         private ComboBox closeMode;
+#if HOST
+        private NumericUpDown capacityInput;
+
+        private void AddCapacitySetting(int row)
+        {
+            capacityInput = new NumericUpDown { Minimum=1, Maximum=Preferences.MaxRoomCapacity,
+                Value=profile.Data.RoomCapacity, Width=75, Anchor=AnchorStyles.Left,
+                AccessibleName="组人数上限", Enabled=net==null && !leavingRoom };
+            capacityInput.ValueChanged += delegate {
+                int previous = profile.Data.RoomCapacity;
+                if (previous == capacityInput.Value || !capacityInput.Enabled) return;
+                profile.Data.RoomCapacity = (int)capacityInput.Value;
+                try { profile.Save(); }
+                catch (Exception ex)
+                {
+                    profile.Data.RoomCapacity = previous;
+                    capacityInput.Value = previous;
+                    MessageBox.Show(settingsDialog,ex.Message,"人数上限保存失败",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                }
+            };
+            settingsGrid.Controls.Add(FieldLabel("组人数上限（含主机）"),0,row);
+            settingsGrid.Controls.Add(capacityInput,1,row);
+        }
+#endif
 
         private void OpenLocalSettings()
         {
@@ -30,7 +54,13 @@ namespace LanBell
             settingsGrid = Grid(2);
             settingsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             settingsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            Row(settingsGrid,40); Row(settingsGrid,0); Row(settingsGrid,34); Row(settingsGrid,40);
+            Row(settingsGrid,40); Row(settingsGrid,0); Row(settingsGrid,34);
+#if HOST
+            Row(settingsGrid,34);
+            AddCapacitySetting(3);
+#endif
+            int footerRow = settingsGrid.RowCount;
+            Row(settingsGrid,40);
             settingsDialog.Controls.Add(settingsGrid);
             settingsGrid.Controls.Add(FieldLabel("关闭主窗口时"),0,2);
             closeMode = new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList, Width=152, Anchor=AnchorStyles.Left };
@@ -48,7 +78,7 @@ namespace LanBell
             clear.ForeColor=Color.FromArgb(153,57,48);
             var done = ActionButton("完成",delegate { settingsDialog.DialogResult=DialogResult.Cancel; },true);
             done.Anchor=AnchorStyles.Right;
-            settingsGrid.Controls.Add(clear,0,3); settingsGrid.Controls.Add(done,1,3);
+            settingsGrid.Controls.Add(clear,0,footerRow); settingsGrid.Controls.Add(done,1,footerRow);
             settingsDialog.CancelButton=done;
             settingsDialog.FormClosing += delegate { FinishUrlEdit(true); };
             BuildNotificationEditor(settingsGrid);

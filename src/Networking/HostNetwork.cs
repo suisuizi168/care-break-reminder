@@ -16,6 +16,7 @@ namespace LanBell
     internal sealed partial class Network
     {
         private readonly Dictionary<string, RoomLink> guests = new Dictionary<string, RoomLink>();
+        private int roomCapacity;
         private TcpListener listener;
         private X509Certificate2 certificate;
         internal string Invitation { get { return Online ? invite.ToString() : null; } }
@@ -34,6 +35,7 @@ namespace LanBell
             IPAddress address = RoomInvite.HostAddress();
             const int port = RoomInvite.Port;
 #endif
+            roomCapacity = profile.Data.RoomCapacity;
             var generated = await Task.Run(() => RoomInvite.CreateCertificate());
             if (closing) { generated.Dispose(); throw new OperationCanceledException(); }
             certificate = generated;
@@ -53,7 +55,7 @@ namespace LanBell
                 while (!closing)
                 {
                     var socket = await listener.AcceptTcpClientAsync();
-                    if (closing || handshakes.Count >= 8 || guests.Count >= 63) { socket.Close(); continue; }
+                    if (closing || handshakes.Count >= 8) { socket.Close(); continue; }
                     handshakes.Add(socket);
                     ServeGuest(socket);
                 }
@@ -79,9 +81,14 @@ namespace LanBell
                     await link.Stream.AuthenticateAsServerAsync(certificate, false, SslProtocols.Tls12, false);
                     var hello = await link.Receive();
                     if (closing || hello.Kind != "join4" || hello.Room != RoomId || hello.Secret != invite.Secret ||
-                        !ValidMember(hello.Id, hello.Name) || hello.Id == SelfId || guests.ContainsKey(hello.Id) || guests.Count >= 63)
+                        !ValidMember(hello.Id, hello.Name) || hello.Id == SelfId || guests.ContainsKey(hello.Id))
                     {
-                        await link.Send(new RoomMessage { Kind="reject", Error="邀请已失效、组已满或设备已在组内。" });
+                        await link.Send(new RoomMessage { Kind="reject", Error="邀请已失效或设备已在组内。" });
+                        return;
+                    }
+                    if (guests.Count + 1 >= roomCapacity)
+                    {
+                        await link.Send(new RoomMessage { Kind="reject", Error="full" });
                         return;
                     }
                     link.Id = hello.Id; link.Name = hello.Name;
@@ -92,7 +99,7 @@ namespace LanBell
                 while (!closing && !link.Closed)
                 {
                     var msg = await link.Receive();
-                    if (closing || msg.Kind == "leave") break;
+                    if (closing || link.Removed || msg.Kind == "leave") break;
                     HandleGuest(link, msg);
                 }
             }
@@ -108,6 +115,18 @@ namespace LanBell
                 }
                 if (link != null) link.Dispose(); else socket.Close();
             }
+        }
+
+        internal async Task Kick(string memberId)
+        {
+            RoomLink guest;
+            if (!Online || !guests.TryGetValue(memberId, out guest)) return;
+            guest.Removed = true;
+            guests.Remove(memberId);
+            UpdateRoster();
+            try { await guest.Send(new RoomMessage { Kind="end", Error="removed" }); }
+            catch (Exception) { }
+            finally { guest.Dispose(); }
         }
 
         private void UpdateRoster()

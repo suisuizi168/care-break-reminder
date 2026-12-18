@@ -16,8 +16,18 @@ namespace LanBell
         public bool ShouldSerializeNotifyLocalGroups() { return false; }
         public long LastAlertUtcTicks;
 #if HOST
+        private int roomCapacity = 8;
+        internal const int MaxRoomCapacity = 64;
+        public int RoomCapacity
+        {
+            get { return roomCapacity; }
+            set { roomCapacity = Math.Max(1, Math.Min(MaxRoomCapacity, value)); }
+        }
+
         public string LastReminderSenderId;
         public long LastReminderSentUtc;
+#else
+        public string ProtectedInvitation;
 #endif
         public WindowCloseAction CloseAction = WindowCloseAction.Ask;
         public ReceiveRule DefaultReceiveRule = new ReceiveRule();

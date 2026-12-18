@@ -20,8 +20,24 @@ namespace LanBell
             groupTree.ShowPlusMinus=false; groupTree.ShowRootLines=false;
             groupTree.ItemHeight=Math.Max(28,Font.Height+8);
             groupTree.DrawMode=TreeViewDrawMode.OwnerDrawText; groupTree.DrawNode+=DrawMember;
+            groupTree.MouseUp+=ShowMemberMenu;
             groupTree.Resize+=delegate { groupTree.Invalidate(); };
             page.Controls.Add(groupTree,0,1);
+        }
+
+        private void ShowMemberMenu(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Right) return;
+            var room = net;
+            var node = groupTree.GetNodeAt(e.Location);
+            if (room == null || !room.Online || node == null || node.Name == profile.Data.Id) return;
+            groupTree.SelectedNode = node;
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("踢出", null, async delegate {
+                if (net == room) await room.Kick(node.Name);
+            });
+            menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
+            menu.Show(groupTree, e.Location);
         }
 
         private void PaintPeers()

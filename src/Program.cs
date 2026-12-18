@@ -6,8 +6,13 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle(LanBell.Program.DisplayName)]
 [assembly: System.Reflection.AssemblyProduct(LanBell.Program.DisplayName)]
-[assembly: System.Reflection.AssemblyVersion("3.0.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.0.1.0")]
+#if HOST
+[assembly: System.Reflection.AssemblyVersion("3.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.1.0.0")]
+#else
+[assembly: System.Reflection.AssemblyVersion("3.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.1.1.0")]
+#endif
 
 namespace LanBell
 {

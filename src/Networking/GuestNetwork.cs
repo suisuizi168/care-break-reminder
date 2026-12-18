@@ -13,12 +13,20 @@ using System.Threading.Tasks;
 
 namespace LanBell
 {
+    internal sealed class RoomFullException : IOException
+    {
+        internal const string Notice = "该组人数已满";
+        internal RoomFullException() : base(Notice) { }
+    }
+
     internal sealed partial class Network
     {
         private RoomLink upstream;
+        internal bool InvitationExpired { get; private set; }
         internal int OnlineCount { get; private set; }
         private RoomLink[] Links { get { return new[] { upstream }; } }
         private const string Farewell = "leave";
+        internal const string RemovedNotice = "连接超时";
 
         private void ReadCount(RoomMessage message)
         {
@@ -36,6 +44,7 @@ namespace LanBell
 
         private async Task Connect()
         {
+            InvitationExpired = false;
             var socket = new TcpClient(AddressFamily.InterNetwork);
             handshakes.Add(socket);
             RoomLink link = null;
@@ -48,6 +57,7 @@ namespace LanBell
                     await link.Stream.AuthenticateAsClientAsync("CareBreakReminder", null, SslProtocols.Tls12, false);
                     await link.Send(new RoomMessage { Kind="join4", Id=SelfId, Name=Environment.MachineName, Secret=invite.Secret, Room=RoomId });
                     var reply = await link.Receive();
+                    if (reply.Kind == "reject" && reply.Error == "full") throw new RoomFullException();
                     if (reply.Kind == "reject") throw new InvalidDataException("邀请已失效、组已满或设备已在组内。");
                     ReadCount(reply);
                     if (closing) throw new OperationCanceledException();
@@ -55,8 +65,11 @@ namespace LanBell
                     NotifyChanged();
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                var socketError = ex.GetBaseException() as SocketException;
+                InvitationExpired = ex is AuthenticationException ||
+                    (socketError != null && socketError.SocketErrorCode == SocketError.ConnectionRefused);
                 if (link != null) link.Dispose(); else socket.Close();
                 throw;
             }
@@ -73,7 +86,12 @@ namespace LanBell
                     {
                         var msg = await upstream.Receive();
                         if (closing) return;
-                        if (msg.Kind == "end") { End("主机已解散组。"); return; }
+                        if (msg.Kind == "end")
+                        {
+                            InvitationExpired = msg.Error != "removed";
+                            End(InvitationExpired ? "主机已解散组。" : RemovedNotice);
+                            return;
+                        }
                         if (msg.Kind == "count") { ReadCount(msg); NotifyChanged(); }
                         else HandleHost(msg);
                     }
@@ -88,6 +106,7 @@ namespace LanBell
                     await Task.Delay(1500);
                     if (closing) return;
                     try { await Connect(); break; }
+                    catch (RoomFullException) { End(RoomFullException.Notice); return; }
                     catch (AuthenticationException) { End("原组已失效，请获取新的邀请。"); return; }
                     catch (Exception) { }
                 }

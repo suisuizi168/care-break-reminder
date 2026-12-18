@@ -29,6 +29,7 @@
     <DefineConstants>$(DefineConstants);HOST</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(Edition)' != 'Host'">
+    <Reference Include="System.Security" />
     <Reference Include="System.Runtime" />
     <Reference Include="System.Runtime.InteropServices.WindowsRuntime" />
     <Reference Include="Windows.UI"><HintPath>$(SystemRoot)\System32\WinMetadata\Windows.UI.winmd</HintPath><Private>false</Private></Reference>

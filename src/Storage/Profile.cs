@@ -1,6 +1,11 @@
 ﻿using System.IO;
 using System.Linq;
 using System.Xml.Serialization;
+#if !HOST
+using System;
+using System.Security.Cryptography;
+using System.Text;
+#endif
 
 namespace LanBell
 {
@@ -42,6 +47,28 @@ namespace LanBell
                 Save();
             }
         }
+
+#if !HOST
+        internal string LastInvitation()
+        {
+            if (string.IsNullOrEmpty(Data.ProtectedInvitation)) return string.Empty;
+            try
+            {
+                byte[] encrypted = Convert.FromBase64String(Data.ProtectedInvitation);
+                return Encoding.UTF8.GetString(ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser));
+            }
+            catch (FormatException) { return string.Empty; }
+            catch (CryptographicException) { return string.Empty; }
+        }
+
+        internal void SaveInvitation(string invitation)
+        {
+            if (invitation == null && Data.ProtectedInvitation == null) return;
+            Data.ProtectedInvitation = invitation == null ? null : Convert.ToBase64String(
+                ProtectedData.Protect(Encoding.UTF8.GetBytes(invitation), null, DataProtectionScope.CurrentUser));
+            Save();
+        }
+#endif
 
         internal void Save()
         {
